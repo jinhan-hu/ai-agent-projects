@@ -16,12 +16,12 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from router_agent import (  # noqa: E402
+    ROUTE_LABELS,
     MockLLM,
     OpenAICompatibleClient,
     RouterOrchestrator,
     default_knowledge_base,
 )
-from router_agent.state import ROUTE_LABELS  # noqa: E402
 
 
 def route_json(route: str, conf: float = 0.92, clarify: bool = False) -> str:
