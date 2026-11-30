@@ -25,6 +25,7 @@ from .experts import EXPERTS, ExpertBase
 from .graph import Graph, GraphError
 from .knowledge import Doc, KnowledgeBase
 from .knowledge_data import DOCS, EVAL_CASES
+from .knowledge_gen import ALL_CASES, ALL_DOCS, GEN_CASES, GEN_DOCS
 from .llm import (
     LLM,
     MockLLM,
@@ -86,6 +87,10 @@ __all__ = [
     "KnowledgeBase",
     "DOCS",
     "EVAL_CASES",
+    "GEN_CASES",
+    "GEN_DOCS",
+    "ALL_CASES",
+    "ALL_DOCS",
     "default_knowledge_base",
     # LLM
     "LLM",
