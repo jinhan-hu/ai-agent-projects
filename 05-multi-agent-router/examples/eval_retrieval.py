@@ -9,11 +9,17 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from router_agent.eval import compare_routing, format_table  # noqa: E402
-from router_agent.knowledge import KnowledgeBase  # noqa: E402
-from router_agent.knowledge_data import EVAL_CASES as CORE_CASES  # noqa: E402
-from router_agent.knowledge_gen import ALL_CASES, ALL_DOCS, GEN_CASES  # noqa: E402
-from router_agent.retrieval import HybridRetriever  # noqa: E402
+from router_agent import (  # noqa: E402
+    ALL_CASES,
+    ALL_DOCS,
+    EVAL_CASES as CORE_CASES,
+    GEN_CASES,
+    HybridRetriever,
+    KnowledgeBase,
+    compare_routing,
+    evaluate,
+    format_table,
+)
 
 
 def _recall(fn, cases, k=3) -> float:
@@ -75,7 +81,6 @@ def main() -> int:
 
     print("【4】已知短板")
     by_route2 = None
-    from router_agent.eval import evaluate
     by_route2 = evaluate(kb, CORE_CASES, k=3, name="核心")
     misses = by_route2.misses()
     print(f"    核心 24 条中未命中 {len(misses)} 条：")
