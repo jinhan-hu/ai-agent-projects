@@ -22,7 +22,7 @@ _ROOT = os.path.dirname(_HERE)
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-from router_agent.knowledge import Doc  # noqa: E402
+from router_agent import Doc  # noqa: E402
 
 PROTOCOL_VERSION = "2024-11-05"
 
