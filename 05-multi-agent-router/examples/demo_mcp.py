@@ -23,14 +23,18 @@ import sys
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _ROOT)
 
-from router_agent.mcp import MCPClient, register_mcp_tools  # noqa: E402
-from router_agent.tool_loop import build_tool_messages, run_tool_loop  # noqa: E402
-from router_agent.tools import (  # noqa: E402
+from router_agent import (  # noqa: E402
+    MCPClient,
+    MockToolLLM,
     ToolRegistry,
+    ToolSpec,
+    build_tool_messages,
+    default_knowledge_base,
     make_ask_user_tool,
     make_kb_search_tool,
+    register_mcp_tools,
+    run_tool_loop,
 )
-from router_agent import MockToolLLM, default_knowledge_base  # noqa: E402
 
 SERVER = os.path.join(_ROOT, "mcp_demo", "kb_server.py")
 
@@ -86,7 +90,6 @@ def main() -> int:
     local.register(make_kb_search_tool(default_knowledge_base(), default_route="troubleshoot"))
     local.register(make_ask_user_tool())
     # 本地没有 get_error_code？补一个最小实现，保证两边工具集一致
-    from router_agent.tools import ToolSpec
     local.register(ToolSpec(
         name="get_error_code",
         description="查询错误码含义（本地实现）",
