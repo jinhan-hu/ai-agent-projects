@@ -1,0 +1,416 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "05-multi-agent-router 运行时架构",
+    "subtitle": "一次工单从进入到回答：路由 → 专家（自主调工具/检索）→ 独立校验",
+    "locale": "zh-CN",
+    "output": "05-architecture.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/jinhan-hu/ai-agent-projects",
+      "revision": "0f42f208b551b99b210427f52e70fab31daf1681",
+      "link_mode": "local-only"
+    }
+  },
+  "components": [
+    {
+      "id": "user",
+      "type": "external",
+      "label": "工单 / 用户提问",
+      "sublabel": "文本请求",
+      "pos": [
+        30,
+        330
+      ],
+      "size": [
+        120,
+        64
+      ]
+    },
+    {
+      "id": "orchestrator",
+      "type": "backend",
+      "label": "RouterOrchestrator",
+      "sublabel": "handle() 组装状态并驱动图",
+      "pos": [
+        240,
+        330
+      ],
+      "size": [
+        170,
+        64
+      ],
+      "sources": [
+        {
+          "path": "05-multi-agent-router/router_agent/orchestrator.py",
+          "line": 153,
+          "end_line": 169
+        }
+      ]
+    },
+    {
+      "id": "graph",
+      "type": "backend",
+      "label": "状态图引擎",
+      "sublabel": "节点 + 条件边 + 步数上限",
+      "pos": [
+        500,
+        330
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "tag": "max_steps=20",
+      "sources": [
+        {
+          "path": "05-multi-agent-router/router_agent/graph.py",
+          "line": 69,
+          "end_line": 92
+        }
+      ]
+    },
+    {
+      "id": "router",
+      "type": "backend",
+      "label": "路由节点",
+      "sublabel": "LLM 分类 + 置信度兜底",
+      "pos": [
+        740,
+        330
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "sources": [
+        {
+          "path": "05-multi-agent-router/router_agent/router.py",
+          "line": 46,
+          "end_line": 98
+        }
+      ]
+    },
+    {
+      "id": "expert",
+      "type": "backend",
+      "label": "领域专家",
+      "sublabel": "工具模式 / 固定检索模式",
+      "pos": [
+        980,
+        330
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "sources": [
+        {
+          "path": "05-multi-agent-router/router_agent/experts.py",
+          "line": 1,
+          "end_line": 60
+        }
+      ]
+    },
+    {
+      "id": "verify",
+      "type": "security",
+      "label": "独立校验节点",
+      "sublabel": "引用 / 结构 / 路由一致",
+      "pos": [
+        1220,
+        330
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "tag": "与生成分离",
+      "sources": [
+        {
+          "path": "05-multi-agent-router/router_agent/graph.py",
+          "line": 55,
+          "end_line": 68
+        }
+      ]
+    },
+    {
+      "id": "tool_loop",
+      "type": "backend",
+      "label": "工具调用循环",
+      "sublabel": "run_tool_loop · 模型自主决定调几次",
+      "pos": [
+        970,
+        190
+      ],
+      "size": [
+        170,
+        64
+      ],
+      "tag": "重复检测 + 轮数上限",
+      "sources": [
+        {
+          "path": "05-multi-agent-router/router_agent/tool_loop.py",
+          "line": 68,
+          "end_line": 130
+        }
+      ]
+    },
+    {
+      "id": "registry",
+      "type": "backend",
+      "label": "ToolRegistry",
+      "sublabel": "7 个业务工具 + MCP 适配",
+      "pos": [
+        970,
+        50
+      ],
+      "size": [
+        170,
+        64
+      ],
+      "tag": "to_schema / execute",
+      "sources": [
+        {
+          "path": "05-multi-agent-router/router_agent/tools.py",
+          "line": 66,
+          "end_line": 100
+        }
+      ]
+    },
+    {
+      "id": "mcp_server",
+      "type": "external",
+      "label": "MCP Server",
+      "sublabel": "独立进程 · 只实现 Tools 通道",
+      "pos": [
+        1220,
+        50
+      ],
+      "size": [
+        160,
+        64
+      ],
+      "tag": "stdio JSON-RPC",
+      "sources": [
+        {
+          "path": "05-multi-agent-router/router_agent/mcp.py",
+          "line": 182,
+          "end_line": 220
+        },
+        {
+          "path": "05-multi-agent-router/mcp_demo/kb_server.py",
+          "line": 1,
+          "end_line": 40
+        }
+      ]
+    },
+    {
+      "id": "retrieval",
+      "type": "backend",
+      "label": "检索层",
+      "sublabel": "BM25 + 向量 + RRF + Rerank",
+      "pos": [
+        970,
+        480
+      ],
+      "size": [
+        170,
+        64
+      ],
+      "tag": "默认单路 BM25",
+      "sources": [
+        {
+          "path": "05-multi-agent-router/router_agent/retrieval.py",
+          "line": 287,
+          "end_line": 383
+        }
+      ]
+    },
+    {
+      "id": "kb",
+      "type": "database",
+      "label": "知识库",
+      "sublabel": "500 篇（24 手写 + 476 生成）",
+      "pos": [
+        970,
+        620
+      ],
+      "size": [
+        170,
+        64
+      ],
+      "sources": [
+        {
+          "path": "05-multi-agent-router/router_agent/knowledge.py",
+          "line": 1,
+          "end_line": 40
+        },
+        {
+          "path": "05-multi-agent-router/router_agent/knowledge_gen.py",
+          "line": 1,
+          "end_line": 40
+        }
+      ]
+    },
+    {
+      "id": "memory",
+      "type": "database",
+      "label": "两级记忆",
+      "sublabel": "客户档案 + 会话历史",
+      "pos": [
+        245,
+        480
+      ],
+      "size": [
+        160,
+        64
+      ],
+      "sources": [
+        {
+          "path": "05-multi-agent-router/router_agent/memory.py",
+          "line": 39,
+          "end_line": 90
+        }
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "在线处理链路 · 单次请求内",
+      "wraps": [
+        "orchestrator",
+        "graph",
+        "router",
+        "expert",
+        "verify",
+        "tool_loop",
+        "registry",
+        "retrieval"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "user-to-orch",
+      "from": "user",
+      "to": "orchestrator",
+      "label": "文本",
+      "variant": "emphasis"
+    },
+    {
+      "id": "orch-to-graph",
+      "from": "orchestrator",
+      "to": "graph",
+      "label": "驱动"
+    },
+    {
+      "id": "graph-to-router",
+      "from": "graph",
+      "to": "router"
+    },
+    {
+      "id": "router-to-expert",
+      "from": "router",
+      "to": "expert",
+      "label": "按路由分发",
+      "variant": "emphasis"
+    },
+    {
+      "id": "expert-to-verify",
+      "from": "expert",
+      "to": "verify",
+      "label": "回答"
+    },
+    {
+      "id": "expert-to-loop",
+      "from": "expert",
+      "to": "tool_loop",
+      "label": "需要工具",
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "id": "loop-to-registry",
+      "from": "tool_loop",
+      "to": "registry",
+      "label": "取 schema / 执行",
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "id": "registry-to-mcp",
+      "from": "registry",
+      "to": "mcp_server",
+      "label": "tools/call",
+      "variant": "dashed",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "expert-to-retrieval",
+      "from": "expert",
+      "to": "retrieval",
+      "label": "需要检索",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "retrieval-to-kb",
+      "from": "retrieval",
+      "to": "kb",
+      "label": "读文档",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "orch-to-memory",
+      "from": "orchestrator",
+      "to": "memory",
+      "label": "读写档案",
+      "variant": "dashed",
+      "fromSide": "bottom",
+      "toSide": "top"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "路由 + 兜底",
+      "items": [
+        "LLM 只输出 route / confidence / reason，不负责回答",
+        "置信度低于阈值时强制转 fallback，不硬猜",
+        "路由正确率进评估报告，和检索指标分开算"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "工具层：三类性质",
+      "items": [
+        "读操作天然幂等，随便重试",
+        "写操作必须带 idempotency_key，命中返回第一次结果",
+        "高风险操作先校验前置条件，不可撤销动作需具体理由"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "MCP：零依赖接通",
+      "items": [
+        "手写 stdio JSON-RPC：initialize → tools/list → tools/call",
+        "接 MCP 只改 ToolRegistry 的「schema 从哪来」和「execute 走哪去」",
+        "边界：只实现 Tools 通道，Resources/Prompts 未消费"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "检索取舍（有负面结果）",
+      "items": [
+        "BM25 单路 Recall@3 = 0.958，是默认模式",
+        "RRF 融合反而降到 0.875：弱召回路引入的错误候选，加权压不下去",
+        "合成评估集接近满分，说明模板 query 反映不了真实难度"
+      ]
+    }
+  ]
+}
