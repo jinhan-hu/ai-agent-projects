@@ -85,12 +85,21 @@ class OpenAICompatibleClient:
 
         特意做成「可选能力」而不是改 `chat()` 的返回值类型：
         这样纯文本调用方的代码不需要改，工具调用方按需使用。
+
+        ★ 注意：这里要把内部的 messages 转成 **wire 格式**再发。
+        内部格式（tool_loop 记录用）：
+            {"role":"assistant", "tool_calls":[{"id","name","arguments": dict}, ...]}
+        wire 格式（OpenAI 兼容接口要求）：
+            {"role":"assistant", "tool_calls":[
+                {"id","type":"function","function":{"name","arguments": "<json str>"}}, ...]}
+        两者差两处：缺 `type`、`arguments` 必须是字符串。
+        ★ 离线 MockLLM 测不出这个差异（它不发 HTTP），只有真模型会暴露。
         """
         import urllib.request
 
         body: dict = {
             "model": self.model,
-            "messages": messages,
+            "messages": _to_wire_messages(messages),
             "temperature": temperature,
         }
         if tools:
@@ -114,6 +123,38 @@ class OpenAICompatibleClient:
             "content": msg.get("content") or "",
             "tool_calls": _normalize_tool_calls(msg.get("tool_calls")),
         }
+
+
+def _to_wire_messages(messages: list[dict]) -> list[dict]:
+    """把内部 messages 转成 OpenAI 兼容接口要求的 wire 格式（出站转换）。
+
+    ★ 只做两件事，且只对含 tool_calls 的 assistant 消息生效：
+      1. 补 `type: "function"`
+      2. `arguments` 从 dict 转成 JSON 字符串
+
+    ★ 这是防腐层：内部用方便调试的 dict，边界处转成协议要求的字符串。
+    ★ 离线 MockLLM 不发 HTTP，所以这个差异只有真模型会暴露（2026-12-02 实测发现）。
+    """
+    out: list[dict] = []
+    for msg in messages:
+        calls = msg.get("tool_calls")
+        if not calls:
+            out.append(msg)
+            continue
+        wire_calls = []
+        for c in calls:
+            args = c.get("arguments")
+            if not isinstance(args, str):
+                args = json.dumps(args or {}, ensure_ascii=False)
+            wire_calls.append(
+                {
+                    "id": c.get("id") or "",
+                    "type": "function",
+                    "function": {"name": c.get("name", ""), "arguments": args},
+                }
+            )
+        out.append({**{k: v for k, v in msg.items() if k != "tool_calls"}, "tool_calls": wire_calls})
+    return out
 
 
 def extract_json(text: str) -> dict:
