@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SUITES = ["run_all.py", "test_tools_and_eval.py", "test_retrieval.py", "test_biz_tools.py", "test_mcp.py"]
+SUITES = ["run_all.py", "test_tools_and_eval.py", "test_retrieval.py", "test_biz_tools.py", "test_mcp.py", "test_cases.py"]
 
 
 def main() -> int:
