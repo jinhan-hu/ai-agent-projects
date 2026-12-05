@@ -8,6 +8,7 @@
     - 检索效果怎么量化（Recall@k / MRR / 跨类污染率）
 """
 
+from .cases import Case, CaseStore, SubmitResult, similarity
 from .biz_tools import (
     BizData,
     IdempotencyStore,
@@ -127,6 +128,11 @@ __all__ = [
     # 记忆
     "Memory",
     "InMemoryStore",
+    # 成功案例库（四道闸）
+    "Case",
+    "CaseStore",
+    "SubmitResult",
+    "similarity",
     # 评估
     "EvalCase",
     "EvalResult",
