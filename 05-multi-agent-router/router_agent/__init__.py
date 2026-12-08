@@ -9,6 +9,7 @@
 """
 
 from .cases import Case, CaseStore, SubmitResult, similarity
+from .users import AuthError, PerUserStore, Session, User, UserStore
 from .biz_tools import (
     BizData,
     IdempotencyStore,
@@ -133,6 +134,12 @@ __all__ = [
     "CaseStore",
     "SubmitResult",
     "similarity",
+    # 用户层（账户 / 密码 / 会话）
+    "AuthError",
+    "User",
+    "UserStore",
+    "Session",
+    "PerUserStore",
     # 评估
     "EvalCase",
     "EvalResult",
