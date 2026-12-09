@@ -331,7 +331,11 @@ python examples/demo_real.py
 
 ## 代码分析页（可交互）
 
-> ★ **https://jinhan-hu.github.io/ai-agent-projects/05-multi-agent-router/docs/analysis/code-analysis.html**
+**★ 在线查看（点开即可交互）：**
+
+> **[打开代码分析页](https://htmlpreview.github.io/?https://raw.githubusercontent.com/jinhan-hu/ai-agent-projects/main/05-multi-agent-router/docs/analysis/code-analysis.html)**
+
+> （备选：GitHub Pages 版 `https://jinhan-hu.github.io/ai-agent-projects/05-multi-agent-router/docs/analysis/code-analysis.html` —— **需先在仓库 Settings → Pages 开启**）
 
 打开后点顶部的 **「Atlas 3D 模型」** 标签，可以看到按依赖层组织的 3D 星图（拖拽旋转、滚轮缩放、点函数看详情）。
 
