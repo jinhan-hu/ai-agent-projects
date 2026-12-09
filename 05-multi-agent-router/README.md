@@ -329,6 +329,28 @@ python examples/demo_real.py
 
 ---
 
+## 代码分析页（可交互）
+
+> ★ **https://jinhan-hu.github.io/ai-agent-projects/05-multi-agent-router/docs/analysis/code-analysis.html**
+
+打开后点顶部的 **「Atlas 3D 模型」** 标签，可以看到按依赖层组织的 3D 星图（拖拽旋转、滚轮缩放、点函数看详情）。
+
+**当前分析结果（v0.8.0 · 37 个 Python 文件 / 7,490 行）**：
+
+| 指标 | 值 |
+| --- | ---: |
+| 参与分析的文件 | 23（排除 6 test + 2 generated） |
+| 模块数 | 3（`router_agent` / `examples` / `mcp_demo`） |
+| ★ **findings** | ★ **0（error 0 / warning 0 / info 0）** |
+
+**★ 一个真实的过程记录**：这份分析第一次跑出来是 **2 条 finding** ——
+`examples/bench.py` 有 5 处绕过包级门面的内部 import、`demo_real.py` 的 `main` 复杂度 33（96 行）。
+修完（并入包级 import + 拆成 7 个函数）重跑，才归零。
+
+> ★ 这也是「用工具检查自己」的意义：**修过一次不等于以后不会犯，需要机制持续检查。**
+
+---
+
 ## 多用户层：账户隔离 + 知识库共享（v0.8.0）
 
 ```bash
