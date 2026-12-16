@@ -102,6 +102,18 @@ def test_graph() -> None:
     except GraphError:
         check("未知节点报错", True)
 
+    # ★ 2026-12-16 审阅修复：重复 add_edge 不能静默覆盖
+    g5 = Graph()
+    g5.add_node("a", lambda s: {})
+    g5.add_node("b", lambda s: {})
+    g5.add_node("c", lambda s: {})
+    g5.add_edge("a", "b")
+    try:
+        g5.add_edge("a", "c")
+        check("重复 add_edge 应抛 GraphError", False)
+    except GraphError:
+        check("重复 add_edge 抛 GraphError", True)
+
     # 状态写入未知字段要报错（防止拼写错误被吞）
     st4 = make_state("x")
     try:
@@ -258,6 +270,12 @@ def test_end_to_end() -> None:
     s2 = orch.handle("报表在哪", customer="客户D", session_id="sess-1")
     check("第二轮读到了历史", len(s2.history) >= 1, str(len(s2.history)))
     check("两轮都成功", s1.verified and s2.verified)
+
+    # ★ 2026-12-16 审阅修复：历史里要把上一轮的「回答摘要」也带上（summary ← _remember）
+    from router_agent.experts import _render_history
+    rendered = _render_history(s2.history)
+    check("历史渲染带上一轮回答摘要", "回答摘要" in rendered, rendered)
+    check("摘要内容来自 summary 字段", "安装步骤" in rendered, rendered)
 
     # 5.5 模型彻底乱答 → 不崩
     llm = MockLLM(["完全无关的一段话", "依然是无关的话"])

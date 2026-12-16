@@ -93,6 +93,16 @@ def test_errors() -> None:
     finally:
         bad.close()
 
+    # ★ 2026-12-16 审阅修复：timeout 真的生效（以前只是存着，readline 会永久阻塞）
+    hang = MCPClient([sys.executable, "-c", "import time; time.sleep(30)"], timeout=1)
+    try:
+        hang.start()
+        check("超时应抛 MCPError", False, "没有抛异常")
+    except MCPError as exc:
+        check("timeout 生效（MCPError）", "超时" in str(exc), str(exc)[:60])
+    finally:
+        hang.close()
+
 
 # ══════════════════ 3. 适配器 ══════════════════
 def test_adapter() -> None:

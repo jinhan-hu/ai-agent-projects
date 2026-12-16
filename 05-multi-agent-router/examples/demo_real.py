@@ -25,11 +25,11 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _ROOT)
 
 from router_agent import (  # noqa: E402
+    ROUTE_LABELS,
     OpenAICompatibleClient,
     RouterOrchestrator,
     default_knowledge_base,
 )
-from router_agent.state import ROUTE_LABELS  # noqa: E402
 
 # DashScope 的 OpenAI 兼容端点
 BASE_URL = os.environ.get("LLM_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1")
@@ -99,81 +99,95 @@ def hr(title: str) -> None:
     print(f"\n{'─' * 76}\n{title}\n{'─' * 76}")
 
 
-def main() -> int:
+def _load_key() -> str:
+    """读 DASHSCOPE_API_KEY：先环境变量，再几个常见 .env 位置。"""
     key = os.environ.get("DASHSCOPE_API_KEY", "")
-    if not key:
-        # 依次尝试几个常见的 .env 位置（工作区 _work/.env 是主位置）
-        for env_path in (
-            os.path.join(_ROOT, "..", "..", ".env"),   # _work/.env
-            os.path.join(_ROOT, "..", ".env"),         # uk-internship/.env
-            os.path.join(_ROOT, ".env"),               # 项目根
-        ):
-            if not os.path.exists(env_path):
-                continue
-            for line in open(env_path, encoding="utf-8"):
-                if line.strip().startswith("DASHSCOPE_API_KEY"):
-                    key = line.split("=", 1)[1].strip().strip('"').strip("'")
-                    break
-            if key:
-                break
-    if not key:
-        print("❌ 没有 DASHSCOPE_API_KEY，跳过（这个 demo 需要真模型）")
-        print("   设置方法：set DASHSCOPE_API_KEY=sk-...")
-        return 2
+    if key:
+        return key
+    for env_path in (
+        os.path.join(_ROOT, "..", "..", ".env"),   # _work/.env（主位置）
+        os.path.join(_ROOT, "..", ".env"),         # uk-internship/.env
+        os.path.join(_ROOT, ".env"),               # 项目根
+    ):
+        if not os.path.exists(env_path):
+            continue
+        for line in open(env_path, encoding="utf-8"):
+            if line.strip().startswith("DASHSCOPE_API_KEY"):
+                return line.split("=", 1)[1].strip().strip('"').strip("'")
+    return ""
 
+
+def _print_header() -> None:
     print("=" * 76)
     print(f"真实 LLM 联调｜模型 {MODEL}")
     print("=" * 76)
     print(f"端点：{BASE_URL}")
     print("说明：路由和专家的**所有**输出都来自真模型，没有任何脚本化回复。")
 
-    client = MeteredClient(
-        OpenAICompatibleClient(base_url=BASE_URL, api_key=key, model=MODEL, timeout=90.0)
-    )
-    orch = RouterOrchestrator(client, default_knowledge_base())
 
-    rows: list[dict] = []
-    for expect_label, text in CASES:
-        hr(f"工单：{text}")
-        t0 = time.perf_counter()
-        try:
-            st = orch.handle(text, customer="演示客户")
-        except Exception as exc:  # noqa: BLE001
-            print(f"  ❌ 执行失败：{type(exc).__name__}: {exc}")
-            continue
-        dt = time.perf_counter() - t0
+def _tool_trail(st) -> list[dict]:
+    """从 trace 里取工具轨迹（tool_stats.tool_calls 只是计数）。"""
+    trail: list[dict] = []
+    for step in getattr(st, "trace", []):
+        trail.extend(getattr(step, "tool_calls", None) or [])
+    return trail
 
-        ts = st.tool_stats or {}
-        print(f"  路由　：{ROUTE_LABELS.get(st.route, st.route)}（置信度 {st.route_confidence:.2f}）")
-        print(f"  期望　：{expect_label}　{'✅ 判对' if ROUTE_LABELS.get(st.route) == expect_label else '⚠ 判错'}")
-        print(f"  模式　：{'工具调用' if ts.get('used_tools') else ('固定检索' if ts.get('mode') == 'fixed' else '工具模式·未调用')}")
-        print(f"  轮数　：{ts.get('rounds', 0)}　工具 {ts.get('tool_calls', 0)} 次　停止：{ts.get('stop_reason', '-')}")
-        print(f"  校验　：{'✔ 通过' if st.verified else '✘ ' + st.verify_note}")
-        print(f"  耗时　：{dt:.1f}s")
-        print("  回答　：")
-        for line in (st.answer or "").splitlines()[:4]:
-            print(f"    {line}")
-        # 工具轨迹：从 trace 里取（tool_stats.tool_calls 只是计数）
-        trail = []
-        for step in getattr(st, "trace", []):
-            for tc in (getattr(step, "tool_calls", None) or []):
-                trail.append(tc)
-        if trail:
-            print("  工具轨迹：")
-            for tc in trail[:6]:
-                args = tc.get("arguments", {})
-                print(f"    - {tc.get('name')}({json.dumps(args, ensure_ascii=False)[:70]})")
 
-        rows.append({
-            "text": text,
-            "expect": expect_label,
-            "route": ROUTE_LABELS.get(st.route),
-            "ok": ROUTE_LABELS.get(st.route) == expect_label,
-            "tools": ts.get("tool_calls", 0),
-            "verified": st.verified,
-            "seconds": round(dt, 1),
-        })
+def _print_case(st, expect_label: str, dt: float) -> None:
+    """打印单个工单的详细结果。"""
+    ts = st.tool_stats or {}
+    route_ok = ROUTE_LABELS.get(st.route) == expect_label
+    if ts.get("used_tools"):
+        mode = "工具调用"
+    elif ts.get("mode") == "fixed":
+        mode = "固定检索"
+    else:
+        mode = "工具模式·未调用"
 
+    print(f"  路由　：{ROUTE_LABELS.get(st.route, st.route)}（置信度 {st.route_confidence:.2f}）")
+    print(f"  期望　：{expect_label}　{'✅ 判对' if route_ok else '⚠ 判错'}")
+    print(f"  模式　：{mode}")
+    print(f"  轮数　：{ts.get('rounds', 0)}　工具 {ts.get('tool_calls', 0)} 次　"
+          f"停止：{ts.get('stop_reason', '-')}")
+    print(f"  校验　：{'✔ 通过' if st.verified else '✘ ' + st.verify_note}")
+    print(f"  耗时　：{dt:.1f}s")
+    print("  回答　：")
+    for line in (st.answer or "").splitlines()[:4]:
+        print(f"    {line}")
+
+    trail = _tool_trail(st)
+    if trail:
+        print("  工具轨迹：")
+        for tc in trail[:6]:
+            args = tc.get("arguments", {})
+            print(f"    - {tc.get('name')}({json.dumps(args, ensure_ascii=False)[:70]})")
+
+
+def _run_one(orch, expect_label: str, text: str) -> dict | None:
+    """跑一个工单。失败返回 None（不中断其余工单）。"""
+    hr(f"工单：{text}")
+    t0 = time.perf_counter()
+    try:
+        st = orch.handle(text, customer="演示客户")
+    except Exception as exc:  # noqa: BLE001
+        print(f"  ❌ 执行失败：{type(exc).__name__}: {exc}")
+        return None
+    dt = time.perf_counter() - t0
+
+    _print_case(st, expect_label, dt)
+    ts = st.tool_stats or {}
+    return {
+        "text": text,
+        "expect": expect_label,
+        "route": ROUTE_LABELS.get(st.route),
+        "ok": ROUTE_LABELS.get(st.route) == expect_label,
+        "tools": ts.get("tool_calls", 0),
+        "verified": st.verified,
+        "seconds": round(dt, 1),
+    }
+
+
+def _print_summary(rows: list[dict], client: MeteredClient) -> None:
     hr("汇总")
     print(f"{'期望':<10}{'实判':<10}{'判对':<6}{'工具数':<8}{'校验':<6}{'耗时':<8}")
     for r in rows:
@@ -181,19 +195,40 @@ def main() -> int:
               f"{'✅' if r['ok'] else '⚠':<6}{r['tools']:<8}"
               f"{'✔' if r['verified'] else '✘':<6}{r['seconds']:<8}")
 
-    acc = sum(1 for r in rows if r["ok"]) / max(len(rows), 1)
-    vr = sum(1 for r in rows if r["verified"]) / max(len(rows), 1)
+    n = max(len(rows), 1)
+    ok = sum(1 for r in rows if r["ok"])
+    verified = sum(1 for r in rows if r["verified"])
     print()
-    print(f"  路由正确率：{acc:.0%}（{sum(1 for r in rows if r['ok'])}/{len(rows)}）")
-    print(f"  校验通过率：{vr:.0%}（{sum(1 for r in rows if r['verified'])}/{len(rows)}）")
+    print(f"  路由正确率：{ok / n:.0%}（{ok}/{len(rows)}）")
+    print(f"  校验通过率：{verified / n:.0%}（{verified}/{len(rows)}）")
     print(f"  {client.report()}")
 
+
+def _print_takeaways() -> None:
     print(f"\n{'=' * 76}")
     print("三个可带走的结论：")
     print("  ① 真模型的输出**不是确定性的** —— 所以离线的 MockLLM 测试仍然必要")
     print("  ② 路由正确率 < 100% 是正常的：置信度阈值 + 兜底就是为这个设计的")
     print("  ③ ★ 成本可以实测：上面的 token / 耗时 / 金额不是估算，是这一次跑出来的")
     print("=" * 76)
+
+
+def main() -> int:
+    key = _load_key()
+    if not key:
+        print("❌ 没有 DASHSCOPE_API_KEY，跳过（这个 demo 需要真模型）")
+        print("   设置方法：set DASHSCOPE_API_KEY=sk-...")
+        return 2
+
+    _print_header()
+    client = MeteredClient(
+        OpenAICompatibleClient(base_url=BASE_URL, api_key=key, model=MODEL, timeout=90.0)
+    )
+    orch = RouterOrchestrator(client, default_knowledge_base())
+
+    rows = [r for r in (_run_one(orch, exp, text) for exp, text in CASES) if r]
+    _print_summary(rows, client)
+    _print_takeaways()
     return 0
 
 

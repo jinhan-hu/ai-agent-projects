@@ -197,11 +197,19 @@ EXPERTS: dict[str, type[ExpertBase]] = {
 # ---------- 辅助 ----------
 
 def _render_history(history: list[dict]) -> str:
+    """渲染最近 3 轮（真实轮次编号 + 上一轮回答摘要）。
+
+    ★ 2026-12-16 审阅修复：历史条目里存的是 ``summary``（见 orchestrator._remember），
+      旧代码读 ``answer`` → 永远读不到 → 追问时模型看不到自己上一轮答了什么。
+    """
+    recent = history[-3:]
+    base = len(history) - len(recent)          # 让「第 N 轮」是真实轮次号
     lines = []
-    for i, turn in enumerate(history[-3:], 1):
+    for i, turn in enumerate(recent, base + 1):
         lines.append(f"[第{i}轮] 用户：{turn.get('text', '')[:80]}")
-        if turn.get("answer"):
-            lines.append(f"　　　回答摘要：{turn['answer'][:80]}")
+        answer = turn.get("summary") or turn.get("answer")
+        if answer:
+            lines.append(f"　　　回答摘要：{answer[:80]}")
     return "\n".join(lines)
 
 

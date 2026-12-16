@@ -50,11 +50,19 @@ class Graph:
         self._require_node(src)
         if dst != self._end:
             self._require_node(dst)
+        if src in self._edges:
+            raise GraphError(f"边重复注册：{src} → {dst}（已存在 {src} → {self._edges[src]}）")
+        if src in self._conditionals:
+            raise GraphError(f"{src} 已有条件边，不能再加固定边（二选一）")
         self._edges[src] = dst
 
     def add_conditional(self, src: str, chooser: Callable[[TicketState], str]) -> None:
         """条件边：chooser 返回下一个节点名（或 __end__）。"""
         self._require_node(src)
+        if src in self._conditionals:
+            raise GraphError(f"条件边重复注册：{src}")
+        if src in self._edges:
+            raise GraphError(f"{src} 已有固定边，不能再加条件边（二选一）")
         self._conditionals[src] = chooser
 
     def set_entry(self, name: str) -> None:

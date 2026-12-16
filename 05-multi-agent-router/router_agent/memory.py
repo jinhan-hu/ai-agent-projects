@@ -12,10 +12,20 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Protocol
 
 MAX_HISTORY = 20  # 会话记忆最多保留多少轮
+MAX_PROFILE = 100  # 客户档案最多保留多少条（防止长期运行无限增长；此前只有 session 有上限）
+
+
+def _now_iso() -> str:
+    """UTC ISO 时间（与 users / cases 的 ...Z 格式一致）。
+
+    ★ 2026-12-16 审阅修复：旧版用本地时间 ``datetime.now().isoformat()``（无时区），
+      和 users / cases 的 UTC ``...Z`` 混着比时间会错。
+    """
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 class Store(Protocol):
@@ -46,7 +56,8 @@ class Memory:
     def append_profile(self, customer: str, entry: dict) -> list[dict]:
         key = f"profile::{customer}"
         entries = self.store.load(key)
-        entries.append({**entry, "time": datetime.now().isoformat(timespec="seconds")})
+        entries.append({**entry, "time": _now_iso()})
+        entries = entries[-MAX_PROFILE:]
         self.store.save(key, entries)
         return entries
 

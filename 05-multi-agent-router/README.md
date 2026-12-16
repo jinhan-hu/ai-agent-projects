@@ -7,7 +7,7 @@
 
 ```bash
 python examples/demo.py          # 离线跑（MockLLM，不需要 API Key）
-python tests/run_all.py          # 52 个测试，全部离线
+python tests/test_all.py         # 全套 272 个测试，全部离线
 ```
 
 ---
@@ -192,7 +192,7 @@ python examples/demo_tools.py
 # 检索评估：消融表 + 路由收益
 python examples/eval_retrieval.py
 
-# 全部测试（194 个，全离线）
+# 全部测试（272 个，全离线）
 python tests/test_all.py
 ```
 
@@ -339,7 +339,7 @@ python examples/demo_real.py
 
 打开后点顶部的 **「Atlas 3D 模型」** 标签，可以看到按依赖层组织的 3D 星图（拖拽旋转、滚轮缩放、点函数看详情）。
 
-**当前分析结果（v0.8.0 · 37 个 Python 文件 / 7,490 行）**：
+**当前分析结果（v0.8.0 快照 · 37 个 Python 文件 / 7,490 行 — v0.8.1 后为 7,614 行）**：
 
 | 指标 | 值 |
 | --- | ---: |
@@ -595,10 +595,10 @@ names = register_mcp_tools(registry, client)
 │   ├── eval.py           # 检索评估：Recall@k / MRR / 跨类污染率
 │   └── orchestrator.py   # 组装图 + 校验
 ├── tests/
-│   ├── run_all.py        # 52 个：图引擎 / 路由 / 检索 / 记忆 / 端到端 / JSON
+│   ├── run_all.py        # 55 个：图引擎 / 路由 / 检索 / 记忆 / 端到端 / JSON
 │   ├── test_tools_and_eval.py  # 56 个：工具层 / 工具循环 / 专家双模式 / 评估
 │   ├── test_retrieval.py # 36 个：BM25 / 向量 / RRF / rerank / 消融 / 规模
-│   └── test_all.py       # 一键跑全部（144）
+│   └── test_all.py       # 一键跑全部（272）
 └── examples/
     ├── demo.py           # 演示（离线 / --real）
     └── eval_retrieval.py # 出评估报告（消融表 + 路由收益）
@@ -608,7 +608,7 @@ names = register_mcp_tools(registry, client)
 
 ## 测试覆盖什么
 
-**224 个测试，全部离线**，重点在**编排与检索逻辑**而不是模型质量：
+**272 个测试，全部离线**，重点在**编排与检索逻辑**而不是模型质量：
 
 | 组 | 覆盖 |
 | --- | --- |
@@ -625,7 +625,7 @@ names = register_mcp_tools(registry, client)
 
 ```bash
 python tests/test_all.py
-# 总计通过 224 / 224
+# 总计通过 272 / 272
 ```
 
 ---
@@ -657,11 +657,12 @@ python tests/test_all.py
 | **v0.6.0** | ★ **真实 LLM 联调**（通义千问，3/3 路由 + 3/3 校验，¥0.0006）· **架构图** · ★ **性能基准** | ✅ |
 | **v0.7.0** | ★★ **成功案例入库四道闸**（结构校验/可追溯/自动降权/提交前警告） | ✅ |
 | **v0.8.0** | ★★ **多用户层**（账户 / PBKDF2 密码哈希 / 会话隔离 / 共享知识库） | ✅ |
-| v0.9.0（计划） | 发布 Code Analysis 3D 页（GitHub Pages） | 待做 |
+| **v0.8.1** | ★ **审阅修复**（2026-12-16）：多轮历史 `summary` 读取、MCP `timeout` 生效、`add_edge` 防重复、memory UTC 时间 + 上限；**268 → 272 个测试** | ✅ |
+| v0.9.0（部分完成） | 分析页已上线（htmlpreview 直链）；**GitHub Pages 需先开 Settings → Pages** | 🟡 |
 
-**当前版本：v0.8.0 ｜ ★ 268 个离线测试 ｜ ★ 9 个演示脚本**
+**当前版本：v0.8.1 ｜ ★ 272 个离线测试 ｜ ★ 9 个演示脚本**
 
-**★ 7 个脚本各自测什么：**
+**★ 9 个脚本各自测什么：**
 
 | 脚本 | 测什么 |
 | --- | --- |

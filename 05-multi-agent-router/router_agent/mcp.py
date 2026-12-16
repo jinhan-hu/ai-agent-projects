@@ -20,8 +20,10 @@
 from __future__ import annotations
 
 import json
+import queue
 import subprocess
 import sys
+import threading
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -63,6 +65,8 @@ class MCPClient:
         self.timeout = timeout
         self._env = env
         self._proc: subprocess.Popen | None = None
+        self._lines: queue.Queue[str | None] = queue.Queue()
+        self._reader: threading.Thread | None = None
         self._next_id = 0
         self.server_info: dict = {}
         self.capabilities: dict = {}
@@ -83,20 +87,32 @@ class MCPClient:
             bufsize=1,                  # 行缓冲
             env=self._env,
         )
+        # ★ 2026-12-16 审阅修复：timeout 以前只是存着、从不生效（readline 会永久阻塞）。
+        #   现在由后台线程把 stdout 放进队列，_read 用 queue.get(timeout=...) 限时。
+        self._lines = queue.Queue()
+        self._reader = threading.Thread(
+            target=self._pump_stdout, args=(self._proc,), daemon=True
+        )
+        self._reader.start()
         self._handshake()
         return self
 
     def close(self) -> None:
         if self._proc is None:
             return
+        proc = self._proc
+        self._proc = None
         try:
-            if self._proc.stdin:
-                self._proc.stdin.close()
-            self._proc.wait(timeout=5)
+            if proc.stdin:
+                proc.stdin.close()
+            proc.wait(timeout=2)
         except Exception:  # noqa: BLE001
-            self._proc.kill()
+            try:
+                proc.kill()
+            except Exception:  # noqa: BLE001
+                pass
         finally:
-            self._proc = None
+            self._lines.put(None)
 
     def __enter__(self) -> "MCPClient":
         return self.start()
@@ -110,13 +126,31 @@ class MCPClient:
         self._proc.stdin.write(json.dumps(obj, ensure_ascii=False) + "\n")
         self._proc.stdin.flush()
 
+    def _pump_stdout(self, proc: subprocess.Popen) -> None:
+        """后台线程：把 stdout 逐行放进队列（读完或异常时放 EOF 哨兵 None）。"""
+        try:
+            for line in proc.stdout:
+                self._lines.put(line)
+        except Exception:  # noqa: BLE001
+            pass
+        finally:
+            self._lines.put(None)
+
     def _read(self) -> dict:
-        assert self._proc and self._proc.stdout
-        line = self._proc.stdout.readline()
+        proc = self._proc
+        if proc is None or proc.stdout is None:
+            raise MCPError("MCP client 尚未启动")
+        try:
+            line = self._lines.get(timeout=self.timeout)
+        except queue.Empty:
+            raise MCPError(f"MCP server 在 {self.timeout:g}s 内没有响应（超时）") from None
         if not line:
             err = ""
-            if self._proc.stderr:
-                err = (self._proc.stderr.read() or "")[:400]
+            if proc.stderr:
+                try:
+                    err = (proc.stderr.read() or "")[:400]
+                except Exception:  # noqa: BLE001
+                    err = ""
             raise MCPError(f"MCP server 提前退出（stderr: {err}）")
         return json.loads(line)
 
@@ -147,7 +181,7 @@ class MCPClient:
             {
                 "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": {},
-                "clientInfo": {"name": "router-agent", "version": "0.5.0"},
+                "clientInfo": {"name": "router-agent", "version": "0.8.1"},
             },
         )
         self.server_info = res.get("serverInfo") or {}

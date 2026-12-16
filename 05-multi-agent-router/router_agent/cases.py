@@ -274,7 +274,7 @@ class CaseStore:
             if s > best_sim:
                 best_id, best_sim = c.case_id, s
         if best_sim >= self.dedup_threshold:
-            # ★ 不新增，只累加一次"被提到"的计数（合并而不是复制）
+            # ★ 不新增，直接返回已有案例（合并而不是复制）
             return SubmitResult(
                 accepted=True,
                 case=self._cases[best_id],
