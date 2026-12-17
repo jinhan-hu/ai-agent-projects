@@ -38,7 +38,8 @@ from router_agent.company import MockCompanyProvider, format_company
 
 
 def _now_iso() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    now = datetime.now(timezone.utc)
+    return now.strftime("%Y-%m-%dT%H:%M:%S.") + f"{now.microsecond // 1000:03d}Z"
 
 
 class PlatformError(Exception):
@@ -227,6 +228,17 @@ class Platform:
             if rec is None or rec.get("user_id") != sess.user_id:
                 raise PlatformError("工单不存在（或不属于当前用户）", "not_found", 404)
             return rec
+
+    def session_tickets(self, token: str, session_id: str) -> list[dict]:
+        """同一会话的全部轮次（旧 → 新）—— 前端「对话线程」渲染用。"""
+        sess = self._require_session(token)
+        sid = (session_id or "").strip()
+        if not sid:
+            return []
+        with self._lock:
+            rows = [r for r in self._tickets.get(sess.user_id, []) if r.get("session_id") == sid]
+            rows.reverse()          # _tickets 是「新在前」，反转 → 旧 → 新（不依赖时间戳精度）
+            return list(rows)
 
     # ══════════════════ 回答反馈（👍 / 👎）══════════════════
     def feedback(self, token: str, ticket_id: str, value: str) -> dict:

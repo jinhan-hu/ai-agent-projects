@@ -175,10 +175,28 @@ def main() -> int:
         code, cc2 = b.get("/api/companies")
         check("B 也能看公司库（共享）", len(cc2.get("companies", [])) == 10)
 
+        # ── 会话线程：同一 session 多轮 → /api/sessions/<sid> 全部按旧→新返回 ──
+        print("\n[3c] 会话线程（多轮）")
+        code, r1 = a.post("/api/ask", {"text": "想了解一下你们的套餐", "customer": "王女士"})
+        sid = r1["ticket"]["session_id"]
+        code, r2 = a.post("/api/ask", {"text": "报价太高能不能调整", "customer": "王女士", "session_id": sid})
+        check("同一 session 追问 → session_id 不变", r2["ticket"]["session_id"] == sid)
+        check("两轮 ticket_id 不同", r1["ticket"]["ticket_id"] != r2["ticket"]["ticket_id"])
+        code, sess = a.get("/api/sessions/" + sid)
+        sts = sess.get("tickets", [])
+        check("GET /api/sessions/<sid> → 2 轮", len(sts) == 2, str(len(sts)))
+        check("按时间旧 → 新", sts and sts[0]["ticket_id"] == r1["ticket"]["ticket_id"]
+              and sts[1]["ticket_id"] == r2["ticket"]["ticket_id"])
+        check("每轮带完整 answer/citations/trace",
+              all(k in sts[0] for k in ("answer", "citations", "trace", "route_label", "verified")))
+        check("第二轮路由 = 售中（报价）", r2["ticket"]["route"] == "insale", r2["ticket"]["route"])
+        code, sessb = b.get("/api/sessions/" + sid)
+        check("B 看 A 的会话 → 0 条（隔离）", len(sessb.get("tickets", [])) == 0, str(len(sessb.get("tickets", []))))
+
         # ── 5. 多用户隔离 ──
         print("\n[4] 多用户隔离")
         code, lst = a.get("/api/tickets")
-        check("A 有 6 张工单", len(lst.get("tickets", [])) == 6, str(len(lst.get("tickets", []))))
+        check("A 有 8 张工单", len(lst.get("tickets", [])) == 8, str(len(lst.get("tickets", []))))
         code, lstb = b.get("/api/tickets")
         check("B 看不到 A 的工单", len(lstb.get("tickets", [])) == 0, str(len(lstb.get("tickets", []))))
         code, r = b.get("/api/tickets/" + tid)

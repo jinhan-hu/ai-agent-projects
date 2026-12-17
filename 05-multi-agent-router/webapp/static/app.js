@@ -21,6 +21,7 @@ const state = {
   tickets: [],
   current: null,
   sessionId: null,
+  thread: [],          // ★ 当前会话的全部轮次（旧 → 新）
   view: 'chat',
   authMode: 'login',
   meta: null,
@@ -164,10 +165,17 @@ function enterApp(user) {
 
 /* ---------- 工单列表（销售对话） ---------- */
 async function loadTickets() {
-  try {
-    const r = await api('/api/tickets');
-    state.tickets = r.tickets || [];
-  } catch (err) {
+    try {
+      const r = await api('/api/tickets');
+      // ★ 侧栏按会话去重：同一 session 的多轮只显示一条（用最新一轮的摘要）
+      const seen = new Set();
+      state.tickets = (r.tickets || []).filter((t) => {
+        const k = t.session_id || t.ticket_id;
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
+    } catch (err) {
     if (err.status === 401) { showLogin(); return; }
     toast(err.message);
   }
@@ -196,12 +204,24 @@ function renderTicketList() {
   }
 }
 
+async function loadThread(sid) {
+  try {
+    const r = await api('/api/sessions/' + encodeURIComponent(sid));
+    state.thread = r.tickets || [];
+  } catch (e) {
+    state.thread = state.current ? [state.current] : [];
+  }
+  return state.thread;
+}
+
 async function selectTicket(id) {
   try {
     const r = await api('/api/tickets/' + encodeURIComponent(id));
     state.current = r.ticket;
     state.sessionId = r.ticket.session_id;
     $('#company-input').value = r.ticket.company ? (r.ticket.company.short_name || r.ticket.company.name) : '';
+    await loadThread(r.ticket.session_id);
+    if (state.thread.length) state.current = state.thread[state.thread.length - 1];   // 打开会话 → 最新一轮在下面，往上是历史
     renderTicket();
     renderTicketList();
     updateComposerHint();
@@ -330,9 +350,44 @@ function renderCompany(t) {
     : '';
 }
 
+function renderHistory(turns) {
+  const wrap = $('#t-history');
+  if (!wrap) return;
+  if (!turns || !turns.length) { wrap.hidden = true; wrap.innerHTML = ''; return; }
+  wrap.hidden = false;
+  const cap = `<div class="t-history-cap">对话记录 · 共 ${turns.length + 1} 轮 · 以下是最新一轮 ↓（往上滚动看历史）</div>`;
+  wrap.innerHTML = cap + turns.map((t, i) => {
+    const conf = Math.round((t.route_confidence || 0) * 100);
+    const cites = t.citations || [];
+    const ts = t.tool_stats || {};
+    const badges = [];
+    badges.push(t.verified
+      ? '<span class="turn-badge ok">✓ 通过</span>'
+      : '<span class="turn-badge bad">✗ 未通过</span>');
+    if (t.need_clarify) badges.push('<span class="turn-badge warn">需澄清</span>');
+    if (t.company_note) badges.push(`<span class="turn-badge warn">${esc(t.company_note)}</span>`);
+    const co = t.company ? `<span class="turn-co">◈ ${esc(t.company.short_name || t.company.name)}</span>` : '';
+    return `<article class="turn-card" data-tid="${esc(t.ticket_id)}">
+      <div class="turn-head">
+        <span class="turn-no">第 ${i + 1} 轮</span>
+        <span class="turn-time">${esc(fmtTime(t.created_at))}</span>
+        <span class="turn-route"><span class="dot ${ROUTE_DOT[t.route] || ''}"></span>${esc(t.route_label || t.route || '')} · ${conf}%</span>
+        ${co}${badges.join('')}
+        <span class="turn-nums">引用 ${cites.length} · 工具 ${ts.tool_calls != null ? ts.tool_calls : 0} 次 · ${(t.trace || []).length} 步</span>
+      </div>
+      <div class="turn-q"><span class="turn-q-k">客户</span>${esc(t.text)}</div>
+      <div class="answer-text turn-answer">${formatAnswer(t.answer) || '<span style="color:var(--faint)">（无回答）</span>'}</div>
+      ${cites.length ? `<div class="cites">${cites.map((c) => `<span class="cite-chip">◈ ${esc(c)}</span>`).join('')}</div>` : ''}
+    </article>`;
+  }).join('');
+}
+
 function renderTicket() {
   const t = state.current;
   if (!t) return;
+
+  // ★ 会话历史：把本轮之前的轮次渲染在上面（往上滚动可见）
+  renderHistory((state.thread || []).filter((x) => x.ticket_id !== t.ticket_id));
 
   $('#t-meta-time').textContent = fmtTime(t.created_at);
   $('#t-meta-customer').textContent = t.customer ? ('客户 · ' + t.customer) : '未指定客户';
@@ -435,6 +490,8 @@ function updateComposerHint() {
 function newTicket() {
   state.current = null;
   state.sessionId = null;
+  state.thread = [];
+  renderHistory([]);
   $('#ticket-view').hidden = true;
   $('#t-loading').hidden = true;
   $('#empty-state').hidden = false;
@@ -463,6 +520,7 @@ async function submitAsk(e) {
     state.current = null;
     renderTicketList();
   }
+  renderHistory(state.thread || []);   // ★ 发送中：上一轮及以上保持在上面
   $('#empty-state').hidden = true;
   $('#ticket-view').hidden = false;
   $('#t-meta-time').textContent = '刚刚';
@@ -481,6 +539,8 @@ async function submitAsk(e) {
     const r = await api('/api/ask', { method: 'POST', body: JSON.stringify(payload) });
     state.current = r.ticket;
     state.sessionId = r.ticket.session_id;
+    await loadThread(state.sessionId);
+    if (state.thread.length) state.current = state.thread[state.thread.length - 1];
     renderTicket();
     updateComposerHint();
     input.value = '';

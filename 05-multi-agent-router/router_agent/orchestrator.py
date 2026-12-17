@@ -100,7 +100,7 @@ class RouterOrchestrator:
     def _load_memory(self, state: TicketState) -> dict:
         """把长期档案和会话历史取出来，注入后续节点。"""
         profile = self.memory.profile_context(state.ticket.customer)
-        history = self.memory.session_history(state.ticket.ticket_id)
+        history = self.memory.session_history(state.ticket.session_id or state.ticket.ticket_id)
         parts = []
         if getattr(state.ticket, "company_profile", ""):
             parts.append(state.ticket.company_profile)   # ★ 客户公司档案（查好后注入）
@@ -165,7 +165,7 @@ class RouterOrchestrator:
                 "verified": state.verified,
             }
             self.memory.append_profile(state.ticket.customer, entry)
-            self.memory.append_turn(state.ticket.ticket_id, entry)
+            self.memory.append_turn(state.ticket.session_id or state.ticket.ticket_id, entry)
             return {"memory_written": True}
         except Exception as exc:  # noqa: BLE001
             return {"memory_written": False, "error": f"记忆写入失败：{exc}"}
@@ -183,12 +183,14 @@ class RouterOrchestrator:
 
         company / company_profile：可选 —— 客户公司名 + 查好的公司档案文本（由平台层预查询）。
         """
+        tid = f"t-{uuid.uuid4().hex[:8]}"        # ★ 每轮唯一 ticket_id（session_id 才多轮共享）
         ticket = Ticket(
-            ticket_id=session_id or f"t-{uuid.uuid4().hex[:8]}",
+            ticket_id=tid,
             text=text,
             customer=customer,
             company=company,
             company_profile=company_profile,
+            session_id=(session_id or "").strip() or tid,
         )
         state = TicketState(ticket=ticket)
         return self.graph.run(state, max_steps=self.config.max_steps)

@@ -31,6 +31,7 @@ class Ticket:
     customer: str = ""
     company: str = ""            # 客户公司名（原始输入）
     company_profile: str = ""    # 公司档案文本（查好后注入 prompt 用）
+    session_id: str = ""         # 会话号（多轮共享）；ticket_id 每轮唯一
 
     def to_dict(self) -> dict:
         return asdict(self)

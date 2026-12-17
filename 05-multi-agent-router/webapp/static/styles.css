@@ -747,3 +747,35 @@ body { caret-color: var(--blue); }
 .company-links a { color: var(--blue); text-decoration: none; }
 .company-links a:hover { text-decoration: underline; }
 @media (max-width: 760px) { .company-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ══════════════════════════════════════════════════════════════════
+   v1.6 · 会话线程：多轮对话历史（往上滚动可见）
+   ══════════════════════════════════════════════════════════════════ */
+.t-history { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+.t-history-cap {
+  font-family: var(--mono); font-size: 10.5px; letter-spacing: 1.4px;
+  color: var(--faint); padding: 0 2px 2px;
+}
+.turn-card {
+  border: 1px solid var(--line-2); border-left: 4px solid rgba(42, 92, 255, 0.55);
+  border-radius: 12px; background: rgba(255, 255, 255, 0.74);
+  padding: 11px 16px 12px;
+}
+.turn-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+.turn-no {
+  font-family: var(--mono); font-weight: 700; font-size: 10.5px; letter-spacing: 1px;
+  color: var(--blue); background: rgba(42, 92, 255, 0.08);
+  border: 1px solid rgba(42, 92, 255, 0.28); border-radius: 999px; padding: 1px 8px;
+}
+.turn-time { font-family: var(--mono); color: var(--faint); }
+.turn-route { font-weight: 700; color: var(--ink-2); }
+.turn-co { color: #0b4a9e; font-weight: 600; }
+.turn-badge { border-radius: 999px; padding: 1px 7px; font-weight: 700; font-size: 10.5px; }
+.turn-badge.ok { color: #006b4e; background: #d9fbef; border: 1px solid rgba(0, 160, 110, 0.4); }
+.turn-badge.bad { color: #a8004a; background: #ffe3ef; border: 1px solid rgba(255, 46, 136, 0.4); }
+.turn-badge.warn { color: #7a4e00; background: #fff2cc; border: 1px solid rgba(255, 171, 0, 0.5); }
+.turn-nums { margin-left: auto; font-family: var(--mono); font-size: 10.5px; color: var(--faint); }
+.turn-q { font-size: 13.5px; font-weight: 700; color: var(--ink); margin-bottom: 6px; }
+.turn-q-k { font-family: var(--mono); font-size: 10px; letter-spacing: 1.5px; color: var(--blue); margin-right: 8px; }
+.turn-answer { font-size: 13px; line-height: 1.8; }
+.turn-card .cites { margin-top: 8px; }

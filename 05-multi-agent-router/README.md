@@ -10,7 +10,7 @@
 
 ```bash
 python examples/demo.py          # 离线跑（MockLLM，不需要 API Key）
-python tests/test_all.py         # 全套 416 个测试，全部离线
+python tests/test_all.py         # 全套 423 个测试，全部离线
 ```
 
 ---
@@ -223,7 +223,7 @@ python examples/demo_tools.py
 # 检索评估：消融表 + 路由收益
 python examples/eval_retrieval.py
 
-# 全部测试（416 个，全离线）
+# 全部测试（423 个，全离线）
 python tests/test_all.py
 ```
 
@@ -485,7 +485,7 @@ python webapp/server.py --real --demo         # 真模型：通义千问（需 D
 
 ![多用户平台前端](docs/webui/home.png)
 
-<sub>登录页 → `docs/webui/login.png` · 注册页 → `docs/webui/register.png` · 案例库 → `docs/webui/cases.png` · 公司档案 → `docs/webui/company.png`</sub>
+<sub>登录页 → `docs/webui/login.png` · 注册页 → `docs/webui/register.png` · 案例库 → `docs/webui/cases.png` · 公司档案 → `docs/webui/company.png` · 会话线程 → `docs/webui/thread.png`</sub>
 
 ---
 
@@ -533,6 +533,27 @@ python webapp/server.py --real --demo         # 真模型：通义千问（需 D
 **★ 离线 / 测试用：** `--mock-company` 可切回 v1.3.0 的本地 `MockCompanyProvider`（10 家中国公司档案）—— 仅用于离线测试与兜底，**不是默认路径**。`tests/test_company.py`（27）+ `tests/test_company_web.py`（33，离线合成数据：头条 / 360 解析、prompt、抽取、缓存、失败不缓存、fallback）覆盖。
 
 **API：** `POST /api/ask` 加 `company` → `ticket.company`（档案 dict，含 `sources`）/ `ticket.company_note`；`GET /api/companies` 在联网模式下返回空（没有固定名单）。
+
+---
+
+## 会话线程：多轮对话往上滚都能看到（v1.6.0）
+
+**问题：** 第二轮提问后，第一轮的「公司档案 + Bento + 回答」被整块替换 → 往上滚看不到。
+
+**改法：**
+- 后端：`GET /api/sessions/<session_id>` → 同一会话的全部轮次（旧 → 新；`Platform.session_tickets`）
+- **数据模型：`ticket_id` 每轮唯一（`t-xxxxxxxx`），`session_id` 多轮共享**
+  - 原来 `ticket_id == session_id` → 第二轮会覆盖 `_by_id`、feedback 串味、多轮根本区分不了
+  - 记忆/历史 key 改用 `ticket.session_id or ticket_id`；`created_at` 精确到毫秒
+- 前端：`state.thread` + `renderHistory()` —— 当前轮之前的轮次渲染成**紧凑历史卡**（第 N 轮 / 时间 / 路由 / 校验 / 引用 / 工具 / 问题 / 回答 / 引用 chips）；**最新一轮保持完整 Bento + 公司档案卡**
+- 侧栏按 `session_id` 去重（一个会话一条）；`selectTicket` / `submitAsk` 后拉 `/api/sessions/<sid>`
+
+**实测（qwen-plus · 泡泡玛特 · 王女士）：**
+- 第 1 轮「想了解一下你们这边的套餐」→ 售前 95% · 36.8s
+- 第 2 轮「报价太高能不能调整」→ 售中 95% · 27.0s
+- 同 session、不同 ticket_id；页面同屏 = 第 1 轮历史卡（含公司/路由/校验/引用）+ 第 2 轮完整结果 → 往上滚可见
+
+**测试：** `test_web` +7 → 56（同 session 2 轮、旧→新、ticket_id 不同、B 看不到 A 的会话）→ **423 / 423**。
 
 ---
 
@@ -765,12 +786,12 @@ names = register_mcp_tools(registry, client)
 │   ├── run_all.py        # 55 个：图引擎 / 路由 / 检索 / 记忆 / 端到端 / JSON
 │   ├── test_tools_and_eval.py  # 58 个：工具层 / 工具循环 / 专家双模式 / 评估 / 0 调用回退
 │   ├── test_retrieval.py # 36 个：BM25 / 向量 / RRF / rerank / 消融 / 规模
-│   ├── test_web.py       # 49 个：Web 平台 API / 鉴权 / 隔离 / 案例库 / 反馈 / 公司档案 / 登录页断言
+│   ├── test_web.py       # 56 个：Web 平台 API / 鉴权 / 隔离 / 案例库 / 反馈 / 公司档案 / 会话线程 / 登录页断言
 │   ├── test_sales.py     # 25 个：智能销售场景（售前 / 售中 / 售后）
 │   ├── test_concurrency.py # 8 个：15 用户同时提问（慢 LLM）—— 并发度 + 隔离
 │   ├── test_company.py   # 27 个：客户公司查询（provider / 工具 / 工具循环 / 注入）
 │   ├── test_company_web.py # 33 个：联网查公司（头条/360 解析 / DDG / prompt / 抽取 / 缓存 / 失败不缓存 / fallback）
-│   └── test_all.py       # 一键跑全部（416）
+│   └── test_all.py       # 一键跑全部（423）
 └── examples/
     ├── demo.py           # 演示（离线 / --real）
     └── eval_retrieval.py # 出评估报告（消融表 + 路由收益）
@@ -780,7 +801,7 @@ names = register_mcp_tools(registry, client)
 
 ## 测试覆盖什么
 
-**416 个测试，全部离线**，重点在**编排与检索逻辑**而不是模型质量：
+**423 个测试，全部离线**，重点在**编排与检索逻辑**而不是模型质量：
 
 | 组 | 覆盖 |
 | --- | --- |
@@ -802,7 +823,7 @@ names = register_mcp_tools(registry, client)
 
 ```bash
 python tests/test_all.py
-# 总计通过 416 / 416
+# 总计通过 423 / 423
 ```
 
 ---
@@ -844,8 +865,9 @@ python tests/test_all.py
 | **v1.3.0** | ★★ **客户公司查询 `company_lookup`**（demo · 10 家中国公司）：`company.py` + 前端「客户公司」输入框/下拉 + 公司档案卡 + 注入 prompt + 工具挂专家 · **350 → 383 个测试** | ✅ |
 | **v1.4.0** | ★★ **联网查公司**：`company_web.py` —— 今日头条搜索 → 抓公开页面 → LLM 抽成档案（**不再固定 10 家名单**）· 实测「耐克」34.4s 查全 · 公司卡加参考链接 · **383 → 410 个测试** | ✅ |
 | **v1.5.0** | ★★ **多源联网**：+360 搜索（带 cookie）+ **百度百科开放卡片** + 维基摘要；**失败不缓存**（修阿迪达斯查不到的根因）· 实测「阿迪达斯」36.4s 查全 · **410 → 416 个测试** | ✅ |
+| **v1.6.0** | ★★ **会话线程**：多轮对话往上滚都能看到（`GET /api/sessions/<sid>` · 历史卡 + 最新完整卡）· **ticket_id 每轮唯一 / session_id 多轮共享**（数据模型修复）· 侧栏按会话去重 · **416 → 423 个测试** | ✅ |
 
-**当前版本：v1.5.0 ｜ ★ 416 个离线测试 ｜ ★ 9 个演示脚本 ｜ ★ 智能销售 Agent（售前 / 售中 / 售后）**
+**当前版本：v1.6.0 ｜ ★ 423 个离线测试 ｜ ★ 9 个演示脚本 ｜ ★ 智能销售 Agent（售前 / 售中 / 售后）**
 
 **★ 9 个脚本各自测什么：**
 

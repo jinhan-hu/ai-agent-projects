@@ -31,7 +31,7 @@ from router_agent.sales import SALES_ROUTE_LABELS  # noqa: E402
 from webapp.platform import Platform, PlatformError  # noqa: E402
 from webapp.rule_llm import RuleLLM  # noqa: E402
 
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 STATIC = _HERE / "static"
 COOKIE = "router_session"
 COOKIE_MAX_AGE = 24 * 3600
@@ -159,6 +159,10 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/api/tickets/"):
             tid = path[len("/api/tickets/"):]
             self._json(200, {"ticket": self.platform.get_ticket(token, tid)})
+            return
+        if path.startswith("/api/sessions/"):
+            sid = path[len("/api/sessions/"):]
+            self._json(200, {"tickets": self.platform.session_tickets(token, sid)})
             return
         if path == "/api/cases":
             self._json(200, {"cases": self.platform.list_cases(token)})
