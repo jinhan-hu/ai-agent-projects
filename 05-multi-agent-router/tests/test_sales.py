@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
 
-from router_agent.experts import ExpertBase  # noqa: E402
+from router_agent.experts import ExpertBase, _extract_citations  # noqa: E402
 from router_agent.memory import Memory  # noqa: E402
 from router_agent.sales import (  # noqa: E402
     SALES_DOCS,
@@ -116,6 +116,17 @@ def main() -> int:
     check("记忆里的 route_label 是销售口径", hist and hist[-1].get("route_label") == "售前咨询", str(hist[-1] if hist else None))
     prof = orch.memory.profile_context("张老板")
     check("客户档案有记录", bool(prof))
+
+    # ── 6. 引用抽取：多种写法（v1.7.0 抗脆性）──
+    print("\n[6] _extract_citations 变体")
+    check("标准 [来源: …]", _extract_citations("方案见上 [来源: 价格表 §1.1]。") == ["价格表 §1.1"])
+    check("【来源：…】", _extract_citations("见【来源：销售政策 §2.1】") == ["销售政策 §2.1"])
+    check("（来源：…）", _extract_citations("（来源：产品手册 §1.1）") == ["产品手册 §1.1"])
+    check("裸来源：…", "合同模板 §1" in _extract_citations("条款如下 来源：合同模板 §1，请查收"))
+    sec = _extract_citations("根据销售政策 §2.1，10%–20% 折扣由大客户总监审批。", default_sales_kb())
+    check("章节式引用（命中 kb.source）", "销售政策 §2.1" in sec, str(sec))
+    check("章节式：不给 kb 时不认", _extract_citations("根据销售政策 §2.1。") == [])
+    check("没有出处 → 空", _extract_citations("报表在左边菜单里。") == [])
 
     print("\n" + "=" * 60)
     print(f"通过 {PASS} / {PASS + FAIL}")

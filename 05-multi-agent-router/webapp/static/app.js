@@ -28,6 +28,7 @@ const state = {
   cases: [],
   pendingCase: null,
   feedback: {},
+  bentoDetail: null,   // ★ 当前展开的 Bento 明细：trace / cite / tools / null
 };
 
 /* ---------- 小工具 ---------- */
@@ -441,7 +442,79 @@ function renderTicket() {
   $('#t-loading').hidden = true;
   $('#t-result').hidden = false;
 
+  state.bentoDetail = null;
+  renderBentoDetail();
   renderInspector(t);
+}
+
+/* ---------- Bento 三格：点击展开明细 / 再点收起 ---------- */
+const BENTO_TITLES = { trace: '执行轨迹', cite: '引用来源', tools: '工具调用' };
+
+function bentoTraceHtml(t) {
+  const trace = t.trace || [];
+  if (!trace.length) return '<div class="bd-empty">本轮没有执行轨迹记录。</div>';
+  const total = trace.reduce((a, s) => a + (s.duration_ms || 0), 0);
+  return '<div class="bd-steps">' + trace.map((s, i) =>
+    `<div class="bd-row"><span class="bd-idx">${i + 1}</span>` +
+    `<span class="bd-node">${esc(NODE_LABELS[s.node] || s.node)}</span>` +
+    `<span class="bd-ms">${s.duration_ms} ms</span></div>`).join('') + '</div>' +
+    `<div class="bd-foot">共 ${trace.length} 步 · 合计 ${total >= 1000 ? (total / 1000).toFixed(1) + ' s' : total + ' ms'}</div>`;
+}
+
+function bentoCiteHtml(t) {
+  const cites = t.citations || [];
+  if (!cites.length) return '<div class="bd-empty">本轮没有引用来源（兜底专家不要求引用）。</div>';
+  return '<ol class="bd-cites">' + cites.map((c) => `<li>${esc(c)}</li>`).join('') + '</ol>' +
+    (t.verify_note ? `<div class="bd-foot">独立校验：${esc(t.verify_note)}</div>` : '');
+}
+
+function bentoToolsHtml(t) {
+  const ts = t.tool_stats || {};
+  const calls = ts.calls || [];
+  const meta = `轮数 ${ts.rounds != null ? ts.rounds : '—'} · 工具调用 ${ts.tool_calls != null ? ts.tool_calls : calls.length} 次 · ${ts.used_tools ? '用到工具' : '未用工具'}` +
+    (ts.stop_reason ? ` · stop=${esc(ts.stop_reason)}` : '');
+  if (!calls.length) {
+    const why = ts.mode === 'fixed'
+      ? '固定检索模式（未走工具循环）' + (ts.fallback_reason ? '：' + esc(ts.fallback_reason) : '')
+      : '本轮模型没有调用工具';
+    return `<div class="bd-empty">${why}</div><div class="bd-foot">${meta}</div>`;
+  }
+  return '<div class="bd-calls">' + calls.map((c, i) => {
+    let args = '';
+    try { args = JSON.stringify(c.arguments || {}); } catch (e) { args = String(c.arguments); }
+    if (args.length > 260) args = args.slice(0, 260) + '…';
+    const ok = c.ok !== false;
+    return `<div class="bd-call"><div class="bd-call-head"><span class="bd-idx">${i + 1}</span>` +
+      `<b>${esc(c.name || '?')}</b><span class="bd-ok ${ok ? 'is-ok' : 'is-bad'}">${ok ? '✓ 成功' : '✗ 失败'}</span></div>` +
+      `<div class="bd-args"><code>${esc(args)}</code></div>` +
+      (c.error ? `<div class="bd-err">${esc(c.error)}</div>` : '') + '</div>';
+  }).join('') + '</div>' + `<div class="bd-foot">${meta}</div>`;
+}
+
+function renderBentoDetail() {
+  const box = $('#t-bento-detail');
+  if (!box) return;
+  const k = state.bentoDetail;
+  $$('.bento-click').forEach((el) => {
+    const on = el.dataset.bento === k;
+    el.classList.toggle('is-open', on);
+    el.setAttribute('aria-expanded', on ? 'true' : 'false');
+    const m = el.querySelector('.bento-more');
+    if (m) m.textContent = on ? '收起 ▴' : '明细 ▾';
+  });
+  const t = state.current;
+  if (!k || !t) { box.hidden = true; box.innerHTML = ''; return; }
+  const body = k === 'trace' ? bentoTraceHtml(t) : (k === 'cite' ? bentoCiteHtml(t) : bentoToolsHtml(t));
+  box.hidden = false;
+  box.innerHTML = `<div class="bd-head"><div class="bd-title">${BENTO_TITLES[k] || ''} · 明细</div>` +
+    `<button type="button" class="bd-close" id="bd-close">收起 ✕</button></div>` + body;
+  const btn = $('#bd-close');
+  if (btn) btn.addEventListener('click', () => { state.bentoDetail = null; renderBentoDetail(); });
+}
+
+function toggleBento(kind) {
+  state.bentoDetail = state.bentoDetail === kind ? null : kind;
+  renderBentoDetail();
 }
 
 function renderFeedback(t) {
@@ -491,6 +564,7 @@ function newTicket() {
   state.current = null;
   state.sessionId = null;
   state.thread = [];
+  state.bentoDetail = null;
   renderHistory([]);
   $('#ticket-view').hidden = true;
   $('#t-loading').hidden = true;
@@ -671,9 +745,17 @@ function bind() {
     showLogin();
   });
 
-  $$('.nav-btn').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
-  $('#new-ticket-btn').addEventListener('click', newTicket);
-  $('#ask-form').addEventListener('submit', submitAsk);
+    $$('.nav-btn').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
+    $('#new-ticket-btn').addEventListener('click', newTicket);
+    $('#ask-form').addEventListener('submit', submitAsk);
+
+    // Bento 三格：点击展开明细 / 再点收起（键盘 Enter / Space 也可）
+    $$('.bento-click').forEach((el) => {
+      el.addEventListener('click', () => toggleBento(el.dataset.bento));
+      el.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleBento(el.dataset.bento); }
+      });
+    });
 
   const ta = $('#ask-input');
   ta.addEventListener('keydown', (e) => {

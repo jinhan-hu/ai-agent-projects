@@ -31,7 +31,7 @@ from router_agent.sales import SALES_ROUTE_LABELS  # noqa: E402
 from webapp.platform import Platform, PlatformError  # noqa: E402
 from webapp.rule_llm import RuleLLM  # noqa: E402
 
-VERSION = "1.6.0"
+VERSION = "1.7.0"
 STATIC = _HERE / "static"
 COOKIE = "router_session"
 COOKIE_MAX_AGE = 24 * 3600
@@ -336,5 +336,6 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
 
 

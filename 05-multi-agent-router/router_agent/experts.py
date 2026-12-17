@@ -122,7 +122,7 @@ class ExpertBase:
         result = run_tool_loop(llm, messages, registry, max_rounds=4)
         return {
             "answer": result.answer.strip(),
-            "citations": _extract_citations(result.answer),
+            "citations": _extract_citations(result.answer, self.kb),
             "next_steps": _extract_next_steps(result.answer),
             # ★ 新增：工具使用统计（供 trace / 评估使用）
             "tool_stats": result.stats(),
@@ -146,9 +146,10 @@ class ExpertBase:
         answer = llm.chat(messages, temperature=0.2).strip()
         return {
             "answer": answer,
-            "citations": _extract_citations(answer),
+            "citations": _extract_citations(answer, self.kb),
             "next_steps": _extract_next_steps(answer),
-            "tool_stats": {"rounds": 0, "tool_calls": 0, "used_tools": False, "mode": "fixed"},
+            "tool_stats": {"rounds": 0, "tool_calls": 0, "used_tools": False,
+                           "mode": "fixed", "calls": []},
             "asked_user": [],
         }
 
@@ -229,14 +230,24 @@ def _render_history(history: list[dict]) -> str:
     return "\n".join(lines)
 
 
-def _extract_citations(answer: str) -> list[str]:
-    """只从**回答正文**里抽 [来源: xxx]。
+def _extract_citations(answer: str, kb=None) -> list[str]:
+    """只从**回答正文**里抽引用出处。
 
     ★ 刻意不回落到「检索到的文档」：
-      模型检索到了却没在回答里标注出处，本身就是缺陷——
+      模型检索到了却没在回答里标注出处，本身就是缺陷 ——
       如果这里帮它兜底，「没有引用」这个信号就会被掩盖，校验也就失效了。
+    支持 3 种正文写法：
+      1) [来源: xxx] / 【来源：xxx】 / （来源：xxx）
+      2) 裸引用：来源：xxx
+      3) 章节式：正文写「根据销售政策 §2.1」—— 命中知识库 doc.source 标签也算
     """
-    found = re.findall(r"\[来源[:：]\s*([^\]]+)\]", answer)
+    found = re.findall(r"[\[【（(]\s*来源[:：]\s*([^\]】）)]+)[\]】）)]", answer)
+    found += re.findall(r"(?<![\[【（(])来源[:：]\s*([^\n，。;；]{2,40})", answer)
+    if kb is not None:
+        for d in getattr(kb, "docs", []):
+            src = (getattr(d, "source", "") or "").strip()
+            if src and src in answer:
+                found.append(src)
     return sorted({f.strip() for f in found if f.strip()})
 
 

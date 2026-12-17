@@ -47,6 +47,16 @@ class LoopResult:
             "used_tools": self.used_tools,
             "asked_user": len(self.asked_user),
             "stop_reason": self.stop_reason,
+            # ★ v1.7.0：工具调用明细（前端「工具调用」格展开用）
+            "calls": [
+                {
+                    "name": c.get("name", ""),
+                    "arguments": c.get("arguments") or {},
+                    "ok": c.get("ok"),
+                    "error": c.get("error", ""),
+                }
+                for c in self.tool_calls
+            ],
         }
 
 

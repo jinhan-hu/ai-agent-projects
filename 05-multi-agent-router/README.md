@@ -10,7 +10,7 @@
 
 ```bash
 python examples/demo.py          # 离线跑（MockLLM，不需要 API Key）
-python tests/test_all.py         # 全套 423 个测试，全部离线
+python tests/test_all.py         # 全套 432 个测试，全部离线
 ```
 
 ---
@@ -37,7 +37,7 @@ state = orch.handle("你们的套餐怎么收费？", customer="王总")
 ```
 
 - **前端默认就是销售场景**：`python webapp/server.py --demo` → 「智能销售 Agent」界面（售前=蓝 / 售中=青 / 售后=玫 / 兜底=琥珀）。
-- **测试：** `tests/test_sales.py` 25 个（4 类路由 · 24 篇知识库 · 兜底 · 记忆）。
+- **测试：** `tests/test_sales.py` 32 个（4 类路由 · 24 篇知识库 · 兜底 · 记忆 · 引用变体）。
 - **技术支持场景（安装 / 使用 / 故障）仍在**：是引擎默认 demo 与老测试用的场景 —— 两套场景共用同一个引擎
   （`RouterOrchestrator` 新增 `experts / router_system / route_labels` 三个可选参数）。
 
@@ -223,7 +223,7 @@ python examples/demo_tools.py
 # 检索评估：消融表 + 路由收益
 python examples/eval_retrieval.py
 
-# 全部测试（423 个，全离线）
+# 全部测试（432 个，全离线）
 python tests/test_all.py
 ```
 
@@ -485,7 +485,7 @@ python webapp/server.py --real --demo         # 真模型：通义千问（需 D
 
 ![多用户平台前端](docs/webui/home.png)
 
-<sub>登录页 → `docs/webui/login.png` · 注册页 → `docs/webui/register.png` · 案例库 → `docs/webui/cases.png` · 公司档案 → `docs/webui/company.png` · 会话线程 → `docs/webui/thread.png`</sub>
+<sub>登录页 → `docs/webui/login.png` · 注册页 → `docs/webui/register.png` · 案例库 → `docs/webui/cases.png` · 公司档案 → `docs/webui/company.png` · 会话线程 → `docs/webui/thread.png` · Bento 展开 → `docs/webui/bento_detail.png`</sub>
 
 ---
 
@@ -553,7 +553,29 @@ python webapp/server.py --real --demo         # 真模型：通义千问（需 D
 - 第 2 轮「报价太高能不能调整」→ 售中 95% · 27.0s
 - 同 session、不同 ticket_id；页面同屏 = 第 1 轮历史卡（含公司/路由/校验/引用）+ 第 2 轮完整结果 → 往上滚可见
 
-**测试：** `test_web` +7 → 56（同 session 2 轮、旧→新、ticket_id 不同、B 看不到 A 的会话）→ **423 / 423**。
+**测试：** `test_web` +7 → 56（同 session 2 轮、旧→新、ticket_id 不同、B 看不到 A 的会话）→ **423 / 423**（v1.7.0 后总数 432）。
+
+---
+
+## Bento 三格可展开明细（v1.7.0）
+
+**需求：** 「执行轨迹 / 引用来源 / 工具调用」三格现在只有数字（5 步 · 2 条 · 1 次）→ 想点开看明细，再点收起。
+
+**做法：**
+- 三格变成按钮（`role=button` · `tabindex=0` · `aria-expanded` · hover / 焦点环）；右上角提示 **「明细 ▾」→「收起 ▴」**
+- 点开 → Bento 下方展开 `#t-bento-detail` 面板（`is-open` 蓝框高亮）；**再点同一个格子 → 收起**；点另一格 → 切换；面板里「收起 ✕」也能关；键盘 Enter / Space 也行
+- 明细内容：
+  - **执行轨迹** → 5 步（① 读取记忆 0 ms · ② 路由决策 1958 ms · ③ 售中专家 16844 ms · ④ 独立校验 0 ms · ⑤ 写入记忆 0 ms）+ 合计 18.8 s
+  - **引用来源** → 编号列表（交付手册 §3 · 销售政策 §2.1）+ 校验说明
+  - **工具调用** → 每次调用：**工具名** + **参数 JSON** + **✓成功 / ✗失败** + error + 轮数 / stop_reason
+- **数据**：`LoopResult.stats()` 新增 `calls: [{name, arguments, ok, error}]`（原来只有计数 → 看不到「调了什么工具、传了什么参数」）；固定模式 `calls: []`
+- **顺手修（实测 turn2 时发现）**：模型正文写了「根据销售政策 §2.1」但没用 `[来源: …]` → 引用抽 0 条被判「可能编造」
+  → `_extract_citations` 现在支持 `【来源：…】` / `（来源：…）` / 裸「来源：…」/ 命中知识库 `doc.source` 的**章节式引用**（「销售政策 §2.1」）
+  → 实测 turn2 citations = `['交付手册 §3', '销售政策 §2.1']` → **verified ✓**（之前同问题一次 True 一次 False，属模型写法漂移）
+
+**CDP 验收（点 → 展开 → 再点 → 收起）：** `before hidden=true` → click `#tile-tools` → `hidden=false` · `aria-expanded=true` · 「收起 ▴」· `is-open` → 再点 → `hidden=true` · `aria=false` · 「明细 ▾」。
+
+**测试：** `test_sales` +7 → 32（引用抽取变体）· `test_company` +2 → 29（tool_stats.calls 明细）→ **432 / 432**。
 
 ---
 
@@ -787,11 +809,11 @@ names = register_mcp_tools(registry, client)
 │   ├── test_tools_and_eval.py  # 58 个：工具层 / 工具循环 / 专家双模式 / 评估 / 0 调用回退
 │   ├── test_retrieval.py # 36 个：BM25 / 向量 / RRF / rerank / 消融 / 规模
 │   ├── test_web.py       # 56 个：Web 平台 API / 鉴权 / 隔离 / 案例库 / 反馈 / 公司档案 / 会话线程 / 登录页断言
-│   ├── test_sales.py     # 25 个：智能销售场景（售前 / 售中 / 售后）
+│   ├── test_sales.py     # 32 个：智能销售场景（售前 / 售中 / 售后）+ 引用抽取变体
 │   ├── test_concurrency.py # 8 个：15 用户同时提问（慢 LLM）—— 并发度 + 隔离
-│   ├── test_company.py   # 27 个：客户公司查询（provider / 工具 / 工具循环 / 注入）
+│   ├── test_company.py   # 29 个：客户公司查询（provider / 工具 / 工具循环 / 注入 / calls 明细）
 │   ├── test_company_web.py # 33 个：联网查公司（头条/360 解析 / DDG / prompt / 抽取 / 缓存 / 失败不缓存 / fallback）
-│   └── test_all.py       # 一键跑全部（423）
+│   └── test_all.py       # 一键跑全部（432）
 └── examples/
     ├── demo.py           # 演示（离线 / --real）
     └── eval_retrieval.py # 出评估报告（消融表 + 路由收益）
@@ -801,7 +823,7 @@ names = register_mcp_tools(registry, client)
 
 ## 测试覆盖什么
 
-**423 个测试，全部离线**，重点在**编排与检索逻辑**而不是模型质量：
+**432 个测试，全部离线**，重点在**编排与检索逻辑**而不是模型质量：
 
 | 组 | 覆盖 |
 | --- | --- |
@@ -823,7 +845,7 @@ names = register_mcp_tools(registry, client)
 
 ```bash
 python tests/test_all.py
-# 总计通过 423 / 423
+# 总计通过 432 / 432
 ```
 
 ---
@@ -866,8 +888,9 @@ python tests/test_all.py
 | **v1.4.0** | ★★ **联网查公司**：`company_web.py` —— 今日头条搜索 → 抓公开页面 → LLM 抽成档案（**不再固定 10 家名单**）· 实测「耐克」34.4s 查全 · 公司卡加参考链接 · **383 → 410 个测试** | ✅ |
 | **v1.5.0** | ★★ **多源联网**：+360 搜索（带 cookie）+ **百度百科开放卡片** + 维基摘要；**失败不缓存**（修阿迪达斯查不到的根因）· 实测「阿迪达斯」36.4s 查全 · **410 → 416 个测试** | ✅ |
 | **v1.6.0** | ★★ **会话线程**：多轮对话往上滚都能看到（`GET /api/sessions/<sid>` · 历史卡 + 最新完整卡）· **ticket_id 每轮唯一 / session_id 多轮共享**（数据模型修复）· 侧栏按会话去重 · **416 → 423 个测试** | ✅ |
+| **v1.7.0** | ★★ **Bento 三格可展开明细**：执行轨迹 / 引用来源 / 工具调用 点一下展开、再点收起 · `tool_stats.calls` 工具名+参数 · **引用抽取变体**（【来源】/裸来源/章节式）· **423 → 432 个测试** | ✅ |
 
-**当前版本：v1.6.0 ｜ ★ 423 个离线测试 ｜ ★ 9 个演示脚本 ｜ ★ 智能销售 Agent（售前 / 售中 / 售后）**
+**当前版本：v1.7.0 ｜ ★ 432 个离线测试 ｜ ★ 9 个演示脚本 ｜ ★ 智能销售 Agent（售前 / 售中 / 售后）**
 
 **★ 9 个脚本各自测什么：**
 

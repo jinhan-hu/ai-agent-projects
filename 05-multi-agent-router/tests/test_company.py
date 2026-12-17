@@ -95,6 +95,11 @@ def main() -> int:
     check("工具结果进 message（公司档案）",
           any("宁德时代新能源科技股份有限公司" in str(c["messages"]) for c in llm.calls))
     check("回答引用 → 校验通过", st.verified is True, st.verify_note)
+    calls = st.tool_stats.get("calls") or []
+    check("★ tool_stats.calls 明细：name / arguments / ok",
+          bool(calls) and calls[0].get("name") == "company_lookup"
+          and calls[0].get("arguments", {}).get("query") == "宁德时代"
+          and calls[0].get("ok") is True, str(calls)[:160])
 
     # ── 4. 固定模式：公司档案注入 prompt ──
     print("\n[4] 固定模式：company_profile 注入 prompt")
@@ -110,6 +115,7 @@ def main() -> int:
     msgs = llm2.calls[1]["messages"] if len(llm2.calls) > 1 else []
     blob = "\n".join(m.get("content", "") for m in msgs)
     check("company 进 Ticket", st2.ticket.company == "宁德时代")
+    check("固定模式 tool_stats.calls == []", st2.tool_stats.get("calls") == [], str(st2.tool_stats)[:120])
     check("company_profile 进 Ticket", "员工规模" in st2.ticket.company_profile)
     check("prompt 里有公司全称", "宁德时代新能源科技股份有限公司" in blob, blob[:120])
     check("prompt 里有员工规模 131,988", "131,988" in blob)

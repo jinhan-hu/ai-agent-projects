@@ -81,7 +81,7 @@
         <div class="demo-hint">演示账号：<code>demo</code> / <code>demo1234</code></div>
       </div>
     </div>
-    <footer class="login-foot">v1.6.0 · 杭州「智能销售 Agent」开源复刻版 · stdlib HTTP + vanilla JS · zero dependency</footer>
+    <footer class="login-foot">v1.7.0 · 杭州「智能销售 Agent」开源复刻版 · stdlib HTTP + vanilla JS · zero dependency</footer>
   </section>
 
   <!-- ═════════ 主界面 ═════════ -->
@@ -193,26 +193,28 @@
                   <div class="stat-sub" id="t-verify-sub"></div>
                 </div>
 
-                <div class="bento-tile bento-stat">
-                  <div class="bento-k">执行轨迹</div>
-                  <div class="stat-big"><span id="t-step-num">—</span><span class="unit">步</span></div>
-                  <div class="stat-sub" id="t-step-ms"></div>
+                  <div class="bento-tile bento-stat bento-click" id="tile-trace" data-bento="trace" role="button" tabindex="0" aria-expanded="false" title="点击展开执行轨迹明细">
+                    <div class="bento-top"><div class="bento-k">执行轨迹</div><span class="bento-more">明细 ▾</span></div>
+                    <div class="stat-big"><span id="t-step-num">—</span><span class="unit">步</span></div>
+                    <div class="stat-sub" id="t-step-ms"></div>
+                  </div>
+
+                  <div class="bento-tile bento-stat bento-click" id="tile-cite" data-bento="cite" role="button" tabindex="0" aria-expanded="false" title="点击展开引用来源明细">
+                    <div class="bento-top"><div class="bento-k">引用来源</div><span class="bento-more">明细 ▾</span></div>
+                    <div class="stat-big"><span id="t-cite-num">—</span><span class="unit">条</span></div>
+                    <div class="stat-sub">已标注 [来源]</div>
+                  </div>
+
+                  <div class="bento-tile bento-stat bento-tools bento-click" id="tile-tools" data-bento="tools" role="button" tabindex="0" aria-expanded="false" title="点击展开工具调用明细">
+                    <div class="bento-top"><div class="bento-k">工具调用</div><span class="bento-more">明细 ▾</span></div>
+                    <div class="stat-big"><span id="t-tool-num">—</span><span class="unit">次</span></div>
+                    <div class="stat-sub" id="t-tool-sub"></div>
+                  </div>
                 </div>
 
-                <div class="bento-tile bento-stat">
-                  <div class="bento-k">引用来源</div>
-                  <div class="stat-big"><span id="t-cite-num">—</span><span class="unit">条</span></div>
-                  <div class="stat-sub">已标注 [来源]</div>
-                </div>
-
-                <div class="bento-tile bento-stat bento-tools">
-                  <div class="bento-k">工具调用</div>
-                  <div class="stat-big"><span id="t-tool-num">—</span><span class="unit">次</span></div>
-                  <div class="stat-sub" id="t-tool-sub"></div>
-                </div>
-              </div>
-
-              <div class="answer-card">
+                <div class="bento-detail" id="t-bento-detail" hidden></div>
+  
+                <div class="answer-card">
                 <div class="answer-text" id="t-answer"></div>
                 <div class="cites" id="t-cites"></div>
               </div>
