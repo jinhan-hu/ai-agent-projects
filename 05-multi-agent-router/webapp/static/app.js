@@ -331,7 +331,8 @@ function renderCompany(t) {
   if (!co) { card.hidden = true; return; }
   card.hidden = false;
   $('#t-co-name').textContent = co.name || '—';
-  $('#t-co-sub').textContent = `${co.short_name || ''} · ${co.industry || ''}`;
+  $('#t-co-sub').textContent = `${co.short_name || ''} · ${co.industry || ''}` +
+    (co.credit_code ? ` · 统一社会信用代码 ${co.credit_code}` : '');
   $('#t-co-tags').innerHTML = (co.tags || []).map((x) => `<span class="co-tag">${esc(x)}</span>`).join('');
   $('#t-co-type').textContent = co.company_type || '—';
   $('#t-co-emp').textContent = co.employees_label || '—';
@@ -340,7 +341,8 @@ function renderCompany(t) {
   $('#t-co-capital').textContent = co.reg_capital || '—';
   $('#t-co-legal').textContent = co.legal_rep || '—';
   $('#t-co-summary').textContent = co.summary || '';
-  $('#t-co-src').textContent = '来源：' + (co.source || '演示数据');
+  $('#t-co-src').textContent = '来源：' + (co.source || '演示数据') +
+    (co.enriched_by ? ` · 工商补全：${co.enriched_by}` : '');
   const links = co.sources || [];
   $('#t-co-links').innerHTML = links.length
     ? '参考链接：' + links.map((u) => {

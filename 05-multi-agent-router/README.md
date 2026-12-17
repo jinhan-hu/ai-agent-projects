@@ -1,4 +1,4 @@
-# 05 · 智能销售 Agent（Multi-Agent Router · 开源复刻版）
+﻿# 05 · 智能销售 Agent（Multi-Agent Router · 开源复刻版）
 
 **杭州实习「智能销售 Agent」的开源复刻版**：一个可运行、零依赖的多智能体编排实现 —— 把客户的话判给对阶段的专家 Agent（**售前 / 售中 / 售后**）。
 
@@ -10,7 +10,7 @@
 
 ```bash
 python examples/demo.py          # 离线跑（MockLLM，不需要 API Key）
-python tests/test_all.py         # 全套 432 个测试，全部离线
+python tests/test_all.py         # 全套 483 个测试，全部离线
 ```
 
 ---
@@ -223,7 +223,7 @@ python examples/demo_tools.py
 # 检索评估：消融表 + 路由收益
 python examples/eval_retrieval.py
 
-# 全部测试（432 个，全离线）
+# 全部测试（483 个，全离线）
 python tests/test_all.py
 ```
 
@@ -485,7 +485,7 @@ python webapp/server.py --real --demo         # 真模型：通义千问（需 D
 
 ![多用户平台前端](docs/webui/home.png)
 
-<sub>登录页 → `docs/webui/login.png` · 注册页 → `docs/webui/register.png` · 案例库 → `docs/webui/cases.png` · 公司档案 → `docs/webui/company.png` · 会话线程 → `docs/webui/thread.png` · Bento 展开 → `docs/webui/bento_detail.png`</sub>
+<sub>登录页 → `docs/webui/login.png` · 注册页 → `docs/webui/register.png` · 案例库 → `docs/webui/cases.png` · 公司档案 → `docs/webui/company.png` · 会话线程 → `docs/webui/thread.png` · Bento 展开 → `docs/webui/bento_detail.png` · 工商补全 → `docs/webui/enrich.png`</sub>
 
 ---
 
@@ -576,6 +576,38 @@ python webapp/server.py --real --demo         # 真模型：通义千问（需 D
 **CDP 验收（点 → 展开 → 再点 → 收起）：** `before hidden=true` → click `#tile-tools` → `hidden=false` · `aria-expanded=true` · 「收起 ▴」· `is-open` → 再点 → `hidden=true` · `aria=false` · 「明细 ▾」。
 
 **测试：** `test_sales` +7 → 32（引用抽取变体）· `test_company` +2 → 29（tool_stats.calls 明细）→ **432 / 432**。
+
+---
+
+## 工商 API 补全：enrich 适配器（v1.8.0）
+
+**为什么：** 联网抽出的档案里 **注册资本 / 法定代表人 / 统一社会信用代码** 经常空（耐克 → —；阿迪达斯 → 法人有、注册资本空）。
+这些字段是**工商登记**的权威数据 → 接持牌工商 API 补。选型报告 → `_work/uk-internship/05-工商API选型-20261217.md`
+
+**选型（2026-12-17 调研，价格为公开页面所见）**
+
+| 渠道 | 价格 | 门槛 | 鉴权 | 结论 |
+| --- | --- | --- | --- | --- |
+| **阿里云市场 · 企业工商信息查询标准版** | **¥5/100 次 · ¥50/1000 次** | 阿里云实名（个人可购） | `Authorization: APPCODE xxx` | ★ 主选 |
+| 天眼查开放平台 baseinfoV2 | ¥0.15–0.20/次 | 注册 + 企业认证 | `Authorization: token` | 备选（字段最全） |
+| 企查查 企业工商信息 410 | ¥0.20/次（前 20 次免费试用） | 企业实名 | AppKey 签名 | 备选 |
+| 国家企业信用信息公示系统 | 免费 | 无 API（验证码） | — | ❌ 不爬 |
+
+**实现：`router_agent/company_registry.py`**
+- `RegistryRecord`：name / credit_code / legal_rep / reg_capital / founded / address / company_type / status / industry / employees / source
+- `MockRegistryProvider`：13 家公开工商数据摘录（没 key 时的演示）；**别名只给无歧义的**（「耐克」这个品牌简称不会瞎配到「耐克体育（中国）有限公司」）
+- `HttpRegistryProvider`：配置驱动 —— 阿里云市场 APPCODE / 天眼查 token 共用
+- `parse_registry_payload()`：天眼查 / 阿里云 / 中文字段别名 + `data` / `result` 信封解包 + 时间戳→日期
+- `enrich_company()`：**工商权威字段覆盖**（法人 / 注册资本 / 信用代码 / 成立 / 地址 / 类型 / 状态）；保留 LLM 的 industry / summary / tags；标 `enriched_by`
+- `build_registry_from_env()`：`ALIYUN_REGISTRY_APPCODE`(+URL) → aliyun；`TIANYANCHA_TOKEN` → tianyancha；都没 → mock；`REGISTRY_PROVIDER=off` → 关
+- 查询顺序：LLM 抽出的**公司全称** → 用户输入；搜索全空时也可用工商数据兜底
+- 没有 key / 请求失败 → 静默跳过，不影响主流程（enrich 是加分项）
+
+**界面**：公司卡副标题加「统一社会信用代码 …」；来源行加「工商补全：…」
+
+**实测（mock · 泡泡玛特）**：注册资本 `20000 万元人民币（2 亿元）` · 信用代码 `911101055636846881` · 地址 北京市朝阳区望京东园四区13号楼… · 状态 存续
+
+**测试**：`tests/test_company_registry.py` **51** 个（解析 / Mock / enrich 合并 / 鉴权 / env 选择 / 集成 / 异常不崩）→ **483 / 483**
 
 ---
 
@@ -797,6 +829,7 @@ names = register_mcp_tools(registry, client)
 │   ├── sales.py          # ★ v1.0.0 智能销售场景（售前/售中/售后 + 24 篇知识库）
 │   ├── company.py        # ★ v1.3.0 客户公司查询工具 + Mock 10 家（离线测试 / --mock-company）
 │   ├── company_web.py    # ★ v1.4.0→v1.5.0 联网查公司：头条+360 搜索 → 百度百科卡/维基 → 抓页 → LLM 抽取
+│   ├── company_registry.py # ★ v1.8.0 工商 API 补全：RegistryProvider（阿里云市场 / 天眼查 / Mock）+ enrich_company
 │   └── orchestrator.py   # 组装图 + 校验（experts / router_system / route_labels 可传）
 ├── webapp/               # ★ v0.9.0 多用户平台前端（零依赖）
 │   ├── platform.py       # 平台层：账户 / 每用户 Memory / 工单 / 共享案例
@@ -813,7 +846,8 @@ names = register_mcp_tools(registry, client)
 │   ├── test_concurrency.py # 8 个：15 用户同时提问（慢 LLM）—— 并发度 + 隔离
 │   ├── test_company.py   # 29 个：客户公司查询（provider / 工具 / 工具循环 / 注入 / calls 明细）
 │   ├── test_company_web.py # 33 个：联网查公司（头条/360 解析 / DDG / prompt / 抽取 / 缓存 / 失败不缓存 / fallback）
-│   └── test_all.py       # 一键跑全部（432）
+│   ├── test_company_registry.py # 51 个：工商 API 补全（解析 / Mock / enrich / 鉴权 / env / 集成）
+│   └── test_all.py       # 一键跑全部（483）
 └── examples/
     ├── demo.py           # 演示（离线 / --real）
     └── eval_retrieval.py # 出评估报告（消融表 + 路由收益）
@@ -823,7 +857,7 @@ names = register_mcp_tools(registry, client)
 
 ## 测试覆盖什么
 
-**432 个测试，全部离线**，重点在**编排与检索逻辑**而不是模型质量：
+**483 个测试，全部离线**，重点在**编排与检索逻辑**而不是模型质量：
 
 | 组 | 覆盖 |
 | --- | --- |
@@ -845,7 +879,7 @@ names = register_mcp_tools(registry, client)
 
 ```bash
 python tests/test_all.py
-# 总计通过 432 / 432
+# 总计通过 483 / 483
 ```
 
 ---
@@ -889,8 +923,9 @@ python tests/test_all.py
 | **v1.5.0** | ★★ **多源联网**：+360 搜索（带 cookie）+ **百度百科开放卡片** + 维基摘要；**失败不缓存**（修阿迪达斯查不到的根因）· 实测「阿迪达斯」36.4s 查全 · **410 → 416 个测试** | ✅ |
 | **v1.6.0** | ★★ **会话线程**：多轮对话往上滚都能看到（`GET /api/sessions/<sid>` · 历史卡 + 最新完整卡）· **ticket_id 每轮唯一 / session_id 多轮共享**（数据模型修复）· 侧栏按会话去重 · **416 → 423 个测试** | ✅ |
 | **v1.7.0** | ★★ **Bento 三格可展开明细**：执行轨迹 / 引用来源 / 工具调用 点一下展开、再点收起 · `tool_stats.calls` 工具名+参数 · **引用抽取变体**（【来源】/裸来源/章节式）· **423 → 432 个测试** | ✅ |
+| **v1.8.0** | ★★ **工商 API 补全 enrich 适配器**：`company_registry.py`（阿里云市场 / 天眼查 / Mock）· 补 注册资本 / 法定代表人 / 信用代码 / 地址 / 状态 · 公司卡显示信用代码 + 工商补全来源 · **432 → 483 个测试** | ✅ |
 
-**当前版本：v1.7.0 ｜ ★ 432 个离线测试 ｜ ★ 9 个演示脚本 ｜ ★ 智能销售 Agent（售前 / 售中 / 售后）**
+**当前版本：v1.8.0 ｜ ★ 483 个离线测试 ｜ ★ 9 个演示脚本 ｜ ★ 智能销售 Agent（售前 / 售中 / 售后）**
 
 **★ 9 个脚本各自测什么：**
 

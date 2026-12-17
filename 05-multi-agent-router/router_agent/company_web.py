@@ -24,6 +24,7 @@ import urllib.request
 from dataclasses import dataclass
 
 from .llm import extract_json
+from .company_registry import RegistryRecord, enrich_company, profile_from_registry
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
@@ -296,12 +297,32 @@ def fallback_profile(name: str, results: list[SearchResult], kg: str) -> dict | 
 class WebCompanyResearcher:
     """联网查公司：搜索 → 抓页 → LLM 抽取 → 档案 dict。"""
 
-    def __init__(self, llm=None, search_fn=None, fetch_fn=None, timeout: int = 20) -> None:
+    def __init__(self, llm=None, search_fn=None, fetch_fn=None, timeout: int = 20,
+                 registry=None) -> None:
         self.llm = llm
         self._search_fn = search_fn or self._default_search
         self._fetch_fn = fetch_fn or self._default_fetch
         self.timeout = timeout
+        self.registry = registry          # ★ 工商 API 适配器（RegistryProvider | None）
         self._cache: dict[str, dict | None] = {}
+
+    def _registry_lookup(self, name: str, prof: dict | None) -> RegistryRecord | None:
+        """先拿 LLM 抽出的公司全称查 → 没命中再用用户输入的公司名查。"""
+        if self.registry is None:
+            return None
+        seen: set[str] = set()
+        for n in ((prof or {}).get("name", ""), name):
+            n = (n or "").strip()
+            if not n or n in seen:
+                continue
+            seen.add(n)
+            try:
+                rec = self.registry.lookup(n)
+            except Exception:  # noqa: BLE001
+                rec = None
+            if rec is not None:
+                return rec
+        return None
 
     def _default_search(self, query: str) -> tuple[list[SearchResult], str]:
         """头条 → (不足 3 条则) 360 → (仍不足则) DDG；再补 百度百科卡片 + 维基摘要。"""
@@ -395,7 +416,13 @@ class WebCompanyResearcher:
 
         results, kg = self.search(q)
         if not results and not kg:
-            return None      # ★ 失败不缓存 —— 下次重试还能再查
+            # ★ 搜索全空 → 试一下工商 API；再不行才 None（失败不缓存 → 下次重试还能再查）
+            rec = self._registry_lookup(q, None)
+            if rec is not None:
+                prof = profile_from_registry(q, rec)
+                self._cache[k] = prof
+                return prof
+            return None
         pages = self._pick_pages(results)
 
         prof = None
@@ -438,6 +465,11 @@ class WebCompanyResearcher:
                 prof = None
         if prof is None and not llm_said_not_found:
             prof = fallback_profile(q, results, kg)
+
+        # ★ 工商 API 补全：注册资本 / 法定代表人 / 信用代码 / 成立 / 地址 / 状态
+        rec = self._registry_lookup(q, prof)
+        if rec is not None:
+            prof = enrich_company(prof, rec) if prof is not None else profile_from_registry(q, rec)
 
         if prof is not None:   # ★ 只缓存成功结果；None 不缓存
             self._cache[k] = prof

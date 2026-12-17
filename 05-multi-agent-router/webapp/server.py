@@ -31,7 +31,7 @@ from router_agent.sales import SALES_ROUTE_LABELS  # noqa: E402
 from webapp.platform import Platform, PlatformError  # noqa: E402
 from webapp.rule_llm import RuleLLM  # noqa: E402
 
-VERSION = "1.7.0"
+VERSION = "1.8.0"
 STATIC = _HERE / "static"
 COOKIE = "router_session"
 COOKIE_MAX_AGE = 24 * 3600
@@ -315,7 +315,8 @@ def main(argv: list[str] | None = None) -> int:
         company_provider = MockCompanyProvider()
     else:
         from router_agent.company_web import WebCompanyResearcher
-        company_provider = WebCompanyResearcher(llm=llm)
+        from router_agent.company_registry import build_registry_from_env
+        company_provider = WebCompanyResearcher(llm=llm, registry=build_registry_from_env())
     platform = Platform(llm=llm, company_provider=company_provider)
     if args.demo:
         seed_demo(platform)
@@ -323,6 +324,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"05 多用户平台前端 v{VERSION} → http://{args.host}:{args.port}/")
     print(f"  LLM: {'真模型 ' + os.environ.get('LLM_MODEL', 'qwen-plus') if args.real else '离线 RuleLLM'}")
     print(f"  公司查询: {'本地 mock 10 家' if args.mock_company else '联网（今日头条搜索 + 网页摘录 + LLM 抽取）'}")
+    _reg = getattr(company_provider, "registry", None)
+    print(f"  工商补全: {getattr(_reg, 'name', '关闭') if _reg is not None else '关闭'}")
     if args.demo:
         print("  演示账号：demo / demo1234")
     try:
