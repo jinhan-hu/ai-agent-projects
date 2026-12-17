@@ -31,7 +31,7 @@ from router_agent.sales import SALES_ROUTE_LABELS  # noqa: E402
 from webapp.platform import Platform, PlatformError  # noqa: E402
 from webapp.rule_llm import RuleLLM  # noqa: E402
 
-VERSION = "1.1.1"
+VERSION = "1.2.0"
 STATIC = _HERE / "static"
 COOKIE = "router_session"
 COOKIE_MAX_AGE = 24 * 3600
@@ -223,11 +223,17 @@ class Handler(BaseHTTPRequestHandler):
         self._json(404, {"error": "not found", "code": "not_found"})
 
 
+class _Server(ThreadingHTTPServer):
+    """默认 listen backlog 只有 5 —— 15 个同事同时连会排队被拒。调到 64。"""
+
+    request_queue_size = 64
+    daemon_threads = True
+
+
 def create_server(platform: Platform, host: str = "127.0.0.1", port: int = 8123) -> ThreadingHTTPServer:
     """建好一个可 serve 的 HTTP server（测试也可以用 port=0 拿随机端口）。"""
-    server = ThreadingHTTPServer((host, port), Handler)
+    server = _Server((host, port), Handler)
     server.platform = platform  # type: ignore[attr-defined]
-    server.daemon_threads = True
     return server
 
 

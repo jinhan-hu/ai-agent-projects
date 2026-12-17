@@ -10,7 +10,7 @@
 
 ```bash
 python examples/demo.py          # 离线跑（MockLLM，不需要 API Key）
-python tests/test_all.py         # 全套 342 个测试，全部离线
+python tests/test_all.py         # 全套 350 个测试，全部离线
 ```
 
 ---
@@ -223,7 +223,7 @@ python examples/demo_tools.py
 # 检索评估：消融表 + 路由收益
 python examples/eval_retrieval.py
 
-# 全部测试（342 个，全离线）
+# 全部测试（350 个，全离线）
 python tests/test_all.py
 ```
 
@@ -489,6 +489,35 @@ python webapp/server.py --real --demo         # 真模型：通义千问（需 D
 
 ---
 
+## 并发：15 个员工同时用（v1.2.0）
+
+**★ 改了一处锁：** 原来 `Platform.ask` 把整个 `orch.handle()`（含 2–14s 的 LLM 调用）包在**全局锁**里 → 15 人会被串行排队（按实测 Σ延迟 195s 估算，最后一人要等 ≈ 3 分钟）。
+**现在改成「每用户一把锁」**（同一用户的请求串行 — 保护他的 Memory；不同用户并行）+ HTTP server `request_queue_size` **5 → 64**。
+
+**★ 实测（15 个员工同时：注册 → 提问 → 取列表 → 详情 → 反馈）：**
+
+| 场景 | 用户 | 成功 | 校验通过 | 延迟 p50 / max | 墙钟 | 并发度 |
+| --- | ---: | ---: | ---: | --- | ---: | ---: |
+| **真模型 qwen-plus** | 15 | **15/15** | 15/15 | 13.7s / 15.8s | **16.3s** | **12.0** |
+| 离线 RuleLLM（服务器本身） | 15 | 15/15 | 15/15 | 0.01s / 0.01s | 0.4s | — |
+| 离线 RuleLLM（扩压） | 30 | 30/30 | 30/30 | 0.01s / 0.03s | 0.7s | — |
+
+- **多用户隔离 OK**：并发下每人仍只看到自己的 1 张工单。
+- **并发度 = Σ延迟 / 墙钟**：≈1 = 串行排队，≈15 = 全并行；实测 12.0。
+- 一轮真模型并发 15 人：**Σ延迟 194.9s → 墙钟 16.3s**（改前串行要 ≈195s）。
+
+**★ 怎么复现：**
+
+```bash
+python webapp/server.py --real --demo                  # 或 --port 8124（离线 RuleLLM）
+python webapp/bench_concurrency.py --users 15           # 15 员工同时：注册→提问→列表→反馈
+python tests/test_concurrency.py                        # 离线 8 条（慢 LLM 0.3s×15 → 墙钟 ~1.0s；串行会 ~9s）
+```
+
+**★ 结论：15 个员工同时用 → 满足。** 服务器本身（离线）15/15、30/30 都在 1 秒内；真模型下的瓶颈只剩 LLM 延迟（并发度 12 / 15）。
+
+---
+
 ## 成功案例入库：四道闸（v0.7.0）
 
 ```bash
@@ -681,6 +710,7 @@ names = register_mcp_tools(registry, client)
 │   ├── platform.py       # 平台层：账户 / 每用户 Memory / 工单 / 共享案例
 │   ├── server.py         # 标准库 ThreadingHTTPServer + JSON API + 静态
 │   ├── rule_llm.py       # 离线 RuleLLM（无 key 也能看前端）
+│   ├── bench_concurrency.py # 并发压测：15 员工同时提问（真模型 / 离线都可）
 │   └── static/           # index.html · styles.css · app.js · fonts/（Space Grotesk woff2）
 ├── tests/
 │   ├── run_all.py        # 55 个：图引擎 / 路由 / 检索 / 记忆 / 端到端 / JSON
@@ -688,7 +718,8 @@ names = register_mcp_tools(registry, client)
 │   ├── test_retrieval.py # 36 个：BM25 / 向量 / RRF / rerank / 消融 / 规模
 │   ├── test_web.py       # 43 个：Web 平台 API / 鉴权 / 隔离 / 案例库 / 反馈 / 登录页静态断言
 │   ├── test_sales.py     # 25 个：智能销售场景（售前 / 售中 / 售后）
-│   └── test_all.py       # 一键跑全部（342）
+│   ├── test_concurrency.py # 8 个：15 用户同时提问（慢 LLM）—— 并发度 + 隔离
+│   └── test_all.py       # 一键跑全部（350）
 └── examples/
     ├── demo.py           # 演示（离线 / --real）
     └── eval_retrieval.py # 出评估报告（消融表 + 路由收益）
@@ -698,7 +729,7 @@ names = register_mcp_tools(registry, client)
 
 ## 测试覆盖什么
 
-**342 个测试，全部离线**，重点在**编排与检索逻辑**而不是模型质量：
+**350 个测试，全部离线**，重点在**编排与检索逻辑**而不是模型质量：
 
 | 组 | 覆盖 |
 | --- | --- |
@@ -714,10 +745,11 @@ names = register_mcp_tools(registry, client)
 | 端到端 | 节点顺序、引用抽取、校验失败场景、多轮历史、乱答不崩溃 |
 | **Web 平台** | 注册/登录/401/cookie、路由→回答→校验、**多用户隔离**（B 看不到 A）、案例四道闸、静态资源路径穿越 |
 | **智能销售场景** | 4 类路由（售前/售中/售后/兜底）、24 篇销售知识库、检索不跨类、低置信度转兜底、销售口径 route_label、记忆 |
+| **并发（v1.2）** | 15 用户同时注册+提问+反馈；慢 LLM 0.3s → 墙钟 <5s、并发度 >3、隔离不被并发破坏 |
 
 ```bash
 python tests/test_all.py
-# 总计通过 342 / 342
+# 总计通过 350 / 350
 ```
 
 ---
@@ -755,8 +787,9 @@ python tests/test_all.py
 | **v1.0.1** | ★ 前端 **「白昼霓虹 / DAYBREAK NEON」亮色赛博朋克主题**：浅色高调底 · 霓虹青 / 电光蓝 / 品红 · HUD 角标 · 登录页两栏 hero | ✅ |
 | **v1.1.0** | ★ **Impeccable 精修**：Space Grotesk 自托管字体 · **Bento 六格结果区** · 回答反馈 👍/👎（`/api/feedback`）· 空态 Bento 示例卡 · a11y（focus / selection / 对比度）· 工具模式 0 调用→固定检索防呆 · **336 → 341 个测试** | ✅ |
 | **v1.1.1** | ★ 登录/注册表单：**密码框 👁 显示/隐藏**（`aria-pressed` / `aria-label` 同步）· 注册加 **确认密码**（两次不一致 → 报错、不提交）· `?mode=register` 深链 | ✅ |
+| **v1.2.0** | ★★ **并发改造**：`Platform.ask` 全局锁 → **每用户一把锁**（LLM 调用不再串行）+ listen backlog 5→64 · **15 人同时提问实测 15/15 成功 · 墙钟 16.3s · 并发度 12.0** · `bench_concurrency.py` + `test_concurrency.py` 8 条 · **342 → 350 个测试** | ✅ |
 
-**当前版本：v1.1.1 ｜ ★ 342 个离线测试 ｜ ★ 9 个演示脚本 ｜ ★ 智能销售 Agent（售前 / 售中 / 售后）**
+**当前版本：v1.2.0 ｜ ★ 350 个离线测试 ｜ ★ 9 个演示脚本 ｜ ★ 智能销售 Agent（售前 / 售中 / 售后）**
 
 **★ 9 个脚本各自测什么：**
 

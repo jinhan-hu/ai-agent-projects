@@ -59,6 +59,7 @@ class Platform:
         self.users = UserStore()
         self.cases = CaseStore()
         self._lock = threading.RLock()
+        self._user_locks: dict[str, threading.RLock] = {}   # 每用户一把锁（并发：不同用户互不阻塞）
         self._memories: dict[str, Memory] = {}
         self._tickets: dict[str, list[dict]] = {}     # user_id → [ticket, ...]（新在前）
         self._by_id: dict[str, dict] = {}             # ticket_id → ticket
@@ -97,6 +98,14 @@ class Platform:
         return self.users.logout(token or "")
 
     # ══════════════════ 工单 ══════════════════
+    def _user_lock(self, user_id: str) -> threading.RLock:
+        """每用户一把锁：同一用户的请求串行（保护他的 Memory），不同用户可并行。"""
+        with self._lock:
+            lk = self._user_locks.get(user_id)
+            if lk is None:
+                lk = self._user_locks[user_id] = threading.RLock()
+            return lk
+
     def ask(self, token: str, text: str, customer: str = "", session_id: str | None = None) -> dict:
         """处理一张工单 → 返回完整结果（路由 / 回答 / 引用 / 校验 / trace）。"""
         sess = self._require_session(token)
@@ -107,11 +116,14 @@ class Platform:
             raise PlatformError("工单太长（最多 4000 字）")
 
         uid = sess.user_id
-        with self._lock:
-            mem = self._memories.get(uid)
-            if mem is None:
-                mem = Memory()
-                self._memories[uid] = mem
+        # ★ v1.2 并发改造：慢的 LLM 调用不再占全局锁 —— 只锁「这个用户」。
+        #   15 个员工同时提问 → 15 个线程各自跑 LLM，互不排队。
+        with self._user_lock(uid):
+            with self._lock:
+                mem = self._memories.get(uid)
+                if mem is None:
+                    mem = Memory()
+                    self._memories[uid] = mem
             orch = SalesOrchestrator(self.llm, self.kb, memory=mem)
             sid = (session_id or "").strip() or ("s-" + uuid.uuid4().hex[:10])
             try:
@@ -141,8 +153,9 @@ class Platform:
                 "trace": [t.to_dict() for t in state.trace],
                 "error": state.error,
             }
-            self._tickets.setdefault(uid, []).insert(0, rec)
-            self._by_id[rec["ticket_id"]] = rec
+            with self._lock:                      # 只有写两个 dict 这一小段需要全局锁
+                self._tickets.setdefault(uid, []).insert(0, rec)
+                self._by_id[rec["ticket_id"]] = rec
             return rec
 
     def list_tickets(self, token: str, limit: int = 100) -> list[dict]:
