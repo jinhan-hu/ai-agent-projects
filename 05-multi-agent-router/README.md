@@ -1,14 +1,45 @@
-# 05 · 多智能体路由（Multi-Agent Router）
+# 05 · 智能销售 Agent（Multi-Agent Router · 开源复刻版）
 
-一个**可运行、零依赖**的多智能体编排最小实现：把工单判给对的专家 Agent。
+**杭州实习「智能销售 Agent」的开源复刻版**：一个可运行、零依赖的多智能体编排实现 —— 把客户的话判给对阶段的专家 Agent（**售前 / 售中 / 售后**）。
 
 > 这不是又一个「调用 ChatGPT 的 demo」。
 > 它想回答一个工程问题：**多智能体系统里，哪些该让模型决策、哪些必须写死？**
+>
+> 真实项目代码不能开源 → 这里用**虚构的「云客通」销售场景**复刻同一套架构。
+> 引擎另带一个虚构的技术支持场景（安装 / 使用 / 故障）作为默认 demo 与测试场景。
 
 ```bash
 python examples/demo.py          # 离线跑（MockLLM，不需要 API Key）
-python tests/test_all.py         # 全套 309 个测试，全部离线
+python tests/test_all.py         # 全套 336 个测试，全部离线
 ```
+
+---
+
+## ★ 智能销售 Agent 场景（v1.0.0）—— 售前 / 售中 / 售后
+
+**★ 对杭州实习「智能销售 Agent」的公开复刻**：同一套架构（总指挥官路由 → 垂直专家 → RAG → 两级记忆 → 独立校验），
+场景换成**虚构的「云客通」智能营销 SaaS**（全部数据虚构，不来自任何真实公司）。
+
+| 路由 | 专家 | 客户的话（例） |
+| --- | --- | --- |
+| `presale` 售前咨询 | 售前顾问 | 「你们的套餐怎么收费？」「能先试用吗」「和竞品比怎么样」 |
+| `insale` 售中推进 | 售中顾问 | 「客户嫌报价太高，能打几折？」「合同签了多久能开通？」「发票怎么开」 |
+| `aftersale` 售后支持 | 售后支持 | 「系统登录不上」「怎么导入客户」「到期了怎么续费」 |
+| `fallback` 通用兜底 | 通用客服 | 「你好，想了解一下」（信息不足 → 先反问） |
+
+- **知识库：** 24 篇虚构「云客通」销售文档（8 / 8 / 8）—— `router_agent/sales.py`
+- **入口：**
+
+```python
+from router_agent.sales import SalesOrchestrator, default_sales_kb
+orch = SalesOrchestrator(llm, default_sales_kb())
+state = orch.handle("你们的套餐怎么收费？", customer="王总")
+```
+
+- **前端默认就是销售场景**：`python webapp/server.py --demo` → 「智能销售 Agent」界面（售前=蓝 / 售中=青 / 售后=玫 / 兜底=琥珀）。
+- **测试：** `tests/test_sales.py` 25 个（4 类路由 · 24 篇知识库 · 兜底 · 记忆）。
+- **技术支持场景（安装 / 使用 / 故障）仍在**：是引擎默认 demo 与老测试用的场景 —— 两套场景共用同一个引擎
+  （`RouterOrchestrator` 新增 `experts / router_system / route_labels` 三个可选参数）。
 
 ---
 
@@ -32,7 +63,7 @@ python tests/test_all.py         # 全套 309 个测试，全部离线
 
 ## 它做什么
 
-一张用户工单进来，系统判定它属于哪一类，交给对应的专家 Agent 处理：
+以引擎默认的**技术支持场景**为例：一张用户工单进来，系统判定它属于哪一类，交给对应的专家 Agent 处理（**前端默认的销售场景**见上一节）：
 
 | 类型 | 专家 | 例子 |
 | --- | --- | --- |
@@ -192,7 +223,7 @@ python examples/demo_tools.py
 # 检索评估：消融表 + 路由收益
 python examples/eval_retrieval.py
 
-# 全部测试（309 个，全离线）
+# 全部测试（336 个，全离线）
 python tests/test_all.py
 ```
 
@@ -410,7 +441,7 @@ test_deactivate_invalidates_sessions     禁用后旧会话必须失效
 
 ---
 
-## 多用户平台前端（v0.9.0）
+## 多用户平台前端（v0.9.0 → v1.0.0：智能销售版）
 
 **★ 把「多用户层」变成一个能用的产品。** 零依赖 Web 服务（标准库 `http.server`）+ 原生 HTML/CSS/JS ——
 不装 Flask / FastAPI，clone 下来就能跑：
@@ -426,7 +457,7 @@ python webapp/server.py --real --demo         # 真模型：通义千问（需 D
 | 页面 | 内容 |
 | --- | --- |
 | **登录 / 注册** | 用户名 + 密码 → HttpOnly cookie 会话；演示账号 `demo` / `demo1234` |
-| **工单工作台** | 左：我的工单（按用户隔离）· 中：提问 + **路由徽章 + 置信度 + 回答**（轻量 Markdown + 引用胶囊）· 右：链路解读（校验 / 5 步轨迹 / 引用 / 工具调用） |
+| **销售工作台** | 左：我的对话（按用户隔离）· 中：客户的话 + **路由徽章（售前/售中/售后）+ 置信度 + 回答**（轻量 Markdown + 引用胶囊）· 右：链路解读（校验 / 5 步轨迹 / 引用 / 工具调用） |
 | **共享案例库** | 所有用户共用：案例卡片（场景 / 问题 / 解法 / 结果 · 作者 · 权重）；提交触发**四道闸**（首次提交弹「提交前确认」） |
 
 **API（JSON；除 `/api/meta` 外都要登录）：**
@@ -446,9 +477,9 @@ python webapp/server.py --real --demo         # 真模型：通义千问（需 D
 - 未登录 `/api/me` → 401；退出后 cookie 失效
 
 **★ 离线也能看：** `webapp/rule_llm.py` 是关键词路由 + 资料摘录的 RuleLLM —— 没配 API Key 也能跑通全流程。
-**★ 真模型：** `--real` → `qwen-plus`（实测：troubleshoot 95% / verified / 1 引用；install 95% / 3 引用）。
+**★ 真模型：** `--real` → `qwen-plus`（实测 3/3 路由 95% · verified：售前 2 引用 / 售中 1 / 售后 2）。
 
-**★ 界面：** 深色玻璃拟态 · 渐变光晕 · 路由语义色（安装=蓝 / 使用=青 / 故障=玫 / 兜底=琥珀）· 置信度条 · 轨迹时间线。
+**★ 界面：** 深色玻璃拟态 · 渐变光晕 · 路由语义色（售前=蓝 / 售中=青 / 售后=玫 / 兜底=琥珀）· 置信度条 · 轨迹时间线。
 
 ![多用户平台前端](docs/webui/home.png)
 
@@ -608,14 +639,17 @@ names = register_mcp_tools(registry, client)
 
 作者 2026 年在杭州某 AI 公司实习时，做的是**真实业务的多智能体销售系统**（LangGraph 编排 + 指挥官路由 + 三个专家 + RAG + 两级记忆）。
 
-**公司代码不能开源**，所以这里用**虚构的技术支持工单场景**，把同一套架构**重新实现了一遍**。
+**公司代码不能开源**，所以这里把同一套架构**重新实现了一遍**，并给两份虚构场景：
+
+- **智能销售场景（v1.0.0 · 前端默认）** —— 售前 / 售中 / 售后 → 直接对应实习项目（`router_agent/sales.py`）
+- **技术支持场景（引擎默认 demo / 测试）** —— 安装 / 使用 / 故障
 
 两者的对应：
 
 | 实习项目（不可开源） | 本项目（可开源） |
 | --- | --- |
-| 售前 / 售中 / 售后路由 | 安装 / 使用 / 故障路由 |
-| 销售领域知识库 | 虚构产品文档 |
+| 售前 / 售中 / 售后路由 | ★ **售前 / 售中 / 售后**（`router_agent/sales.py`）· 或 安装 / 使用 / 故障 |
+| 销售领域知识库 | 虚构「云客通」销售文档（24 篇）· 或 虚构产品文档 |
 | 置信度阈值 + 兜底 | 相同机制 |
 | LangGraph | 手写状态图（为了讲清本质） |
 
@@ -639,7 +673,8 @@ names = register_mcp_tools(registry, client)
 │   ├── experts.py        # 四个专家 Agent（工具模式 + 固定模式回退）
 │   ├── memory.py         # 两级记忆
 │   ├── eval.py           # 检索评估：Recall@k / MRR / 跨类污染率
-│   └── orchestrator.py   # 组装图 + 校验
+│   ├── sales.py          # ★ v1.0.0 智能销售场景（售前/售中/售后 + 24 篇知识库）
+│   └── orchestrator.py   # 组装图 + 校验（experts / router_system / route_labels 可传）
 ├── webapp/               # ★ v0.9.0 多用户平台前端（零依赖）
 │   ├── platform.py       # 平台层：账户 / 每用户 Memory / 工单 / 共享案例
 │   ├── server.py         # 标准库 ThreadingHTTPServer + JSON API + 静态
@@ -649,8 +684,9 @@ names = register_mcp_tools(registry, client)
 │   ├── run_all.py        # 55 个：图引擎 / 路由 / 检索 / 记忆 / 端到端 / JSON
 │   ├── test_tools_and_eval.py  # 56 个：工具层 / 工具循环 / 专家双模式 / 评估
 │   ├── test_retrieval.py # 36 个：BM25 / 向量 / RRF / rerank / 消融 / 规模
-│   ├── test_web.py       # 37 个：Web 平台 API / 鉴权 / 隔离 / 案例库
-│   └── test_all.py       # 一键跑全部（309）
+│   ├── test_web.py       # 39 个：Web 平台 API / 鉴权 / 隔离 / 案例库
+│   ├── test_sales.py     # 25 个：智能销售场景（售前 / 售中 / 售后）
+│   └── test_all.py       # 一键跑全部（336）
 └── examples/
     ├── demo.py           # 演示（离线 / --real）
     └── eval_retrieval.py # 出评估报告（消融表 + 路由收益）
@@ -660,7 +696,7 @@ names = register_mcp_tools(registry, client)
 
 ## 测试覆盖什么
 
-**309 个测试，全部离线**，重点在**编排与检索逻辑**而不是模型质量：
+**336 个测试，全部离线**，重点在**编排与检索逻辑**而不是模型质量：
 
 | 组 | 覆盖 |
 | --- | --- |
@@ -675,10 +711,11 @@ names = register_mcp_tools(registry, client)
 | 记忆 | 长期档案、会话隔离、上限截断 |
 | 端到端 | 节点顺序、引用抽取、校验失败场景、多轮历史、乱答不崩溃 |
 | **Web 平台** | 注册/登录/401/cookie、路由→回答→校验、**多用户隔离**（B 看不到 A）、案例四道闸、静态资源路径穿越 |
+| **智能销售场景** | 4 类路由（售前/售中/售后/兜底）、24 篇销售知识库、检索不跨类、低置信度转兜底、销售口径 route_label、记忆 |
 
 ```bash
 python tests/test_all.py
-# 总计通过 309 / 309
+# 总计通过 336 / 336
 ```
 
 ---
@@ -712,8 +749,9 @@ python tests/test_all.py
 | **v0.8.0** | ★★ **多用户层**（账户 / PBKDF2 密码哈希 / 会话隔离 / 共享知识库） | ✅ |
 | **v0.8.1** | ★ **审阅修复**（2026-12-16）：多轮历史 `summary` 读取、MCP `timeout` 生效、`add_edge` 防重复、memory UTC 时间 + 上限；**268 → 272 个测试** | ✅ |
 | **v0.9.0** | ★★ **多用户平台前端**（Web UI：登录 / 工单工作台 / 共享案例库；stdlib HTTP + 原生 JS，零依赖）+ 分析页上线（htmlpreview） | ✅ |
+| **v1.0.0** | ★★ **智能销售 Agent 场景**（售前 / 售中 / 售后 / 兜底）：24 篇虚构销售知识库 · 4 个销售专家 · `SalesOrchestrator` · 前端默认切换 + 品牌对齐 · **309 → 336 个测试** | ✅ |
 
-**当前版本：v0.9.0 ｜ ★ 309 个离线测试 ｜ ★ 9 个演示脚本 ｜ ★ 多用户平台前端**
+**当前版本：v1.0.0 ｜ ★ 336 个离线测试 ｜ ★ 9 个演示脚本 ｜ ★ 智能销售 Agent（售前 / 售中 / 售后）**
 
 **★ 9 个脚本各自测什么：**
 

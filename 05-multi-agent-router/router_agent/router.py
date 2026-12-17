@@ -43,8 +43,19 @@ SYSTEM = f"""你是工单分派器。把用户工单归到下面四类之一：
 """
 
 
-def route_node(state: TicketState, llm: LLM) -> dict:
-    """返回路由判定。LLM 输出非法时安全降级到 fallback。"""
+def route_node(
+    state: TicketState,
+    llm: LLM,
+    system: str | None = None,
+    route_labels: dict | None = None,
+) -> dict:
+    """返回路由判定。LLM 输出非法时安全降级到 fallback。
+
+    system / route_labels 可选：场景（如智能销售）可传入自己的路由 prompt 与类别表；
+    不传 = 默认的技术支持 4 类（现有测试与 demo 不变）。
+    """
+    labels = route_labels if route_labels is not None else ROUTE_LABELS
+    sys_prompt = system if system is not None else SYSTEM
     user = state.ticket.text.strip()
     if not user:
         return {
@@ -55,7 +66,7 @@ def route_node(state: TicketState, llm: LLM) -> dict:
         }
 
     messages = [
-        {"role": "system", "content": SYSTEM},
+        {"role": "system", "content": sys_prompt},
         {"role": "user", "content": user},
     ]
     try:
@@ -73,7 +84,7 @@ def route_node(state: TicketState, llm: LLM) -> dict:
             "need_clarify": True,
         }
 
-    if route not in ROUTE_LABELS:
+    if route not in labels:
         route = ROUTE_FALLBACK
         confidence = 0.0
         reason = f"模型返回了未知类别，安全降级：{reason}"

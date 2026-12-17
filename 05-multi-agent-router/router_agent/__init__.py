@@ -1,4 +1,4 @@
-﻿"""多智能体路由：把工单交给对的专家。
+"""多智能体路由：把工单交给对的专家。
 
 一个可运行的最小实现，用来把「多智能体编排」这件事讲清楚：
     - 编排图怎么搭（节点 / 固定边 / 条件边 / 步数上限）
@@ -56,6 +56,12 @@ from .retrieval import (
     tokenize,
 )
 from .router import CONFIDENCE_THRESHOLD, next_after_route, route_node
+from .sales import (
+    SALES_ROUTE_LABELS,
+    SALES_ROUTES,
+    SalesOrchestrator,
+    default_sales_kb,
+)
 from .state import ROUTE_LABELS, ROUTES, Ticket, TicketState
 from .tool_loop import LoopResult, ToolLLM, build_tool_messages, run_tool_loop
 from .tools import (
@@ -78,6 +84,11 @@ __all__ = [
     "next_after_route",
     "ROUTES",
     "ROUTE_LABELS",
+    # ★ 智能销售场景（v1.0.0）
+    "SALES_ROUTES",
+    "SALES_ROUTE_LABELS",
+    "SalesOrchestrator",
+    "default_sales_kb",
     # 状态
     "Ticket",
     "TicketState",
@@ -149,5 +160,4 @@ __all__ = [
     "format_table",
 ]
 
-__version__ = "0.9.0"
-
+__version__ = "1.0.0"

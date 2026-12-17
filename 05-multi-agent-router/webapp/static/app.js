@@ -4,13 +4,13 @@
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => Array.from(el.querySelectorAll(sel));
 
-const ROUTE_DOT = { install: 'dot-blue', usage: 'dot-cyan', troubleshoot: 'dot-rose', fallback: 'dot-amber' };
+const ROUTE_DOT = { presale: 'dot-blue', insale: 'dot-cyan', aftersale: 'dot-rose', fallback: 'dot-amber' };
 const NODE_LABELS = {
   load_memory: '读取记忆',
   route: '路由决策',
-  expert_install: '安装专家',
-  expert_usage: '使用专家',
-  expert_troubleshoot: '故障专家',
+  expert_presale: '售前专家',
+  expert_insale: '售中专家',
+  expert_aftersale: '售后专家',
   expert_fallback: '兜底专家',
   verify: '独立校验',
   remember: '写入记忆',
@@ -137,7 +137,7 @@ function enterApp(user) {
   });
 }
 
-/* ---------- 工单列表 ---------- */
+/* ---------- 工单列表（销售对话） ---------- */
 async function loadTickets() {
   try {
     const r = await api('/api/tickets');
@@ -153,7 +153,7 @@ async function loadTickets() {
 function renderTicketList() {
   const list = $('#ticket-list');
   if (!state.tickets.length) {
-    list.innerHTML = '<div style="color:var(--faint);font-size:12px;padding:8px 4px;">还没有工单 —— 在下面输入一条，或点「＋ 新工单」。</div>';
+    list.innerHTML = '<div style="color:var(--faint);font-size:12px;padding:8px 4px;">还没有对话 —— 在下面输入一句，或点「＋ 新对话」。</div>';
     return;
   }
   list.innerHTML = '';
@@ -186,7 +186,7 @@ async function selectTicket(id) {
   }
 }
 
-/* ---------- 渲染一张工单 ---------- */
+/* ---------- 渲染一张对话 ---------- */
 /* 轻量 Markdown：标题 / 粗体 / 行内代码 / 列表 / 分隔线 / 引用胶囊 */
 function mdInline(s) {
   let h = esc(s);
@@ -202,33 +202,66 @@ function formatAnswer(text) {
   let list = null;       // 'ul' | 'ol' | null
   let inCode = false;
   const closeList = () => { if (list) { out.push('</' + list + '>'); list = null; } };
-  for (const raw of lines) {
-    const line = raw.replace(/\r$/, '');
+  const isRow = (l) => /^\s*\|.*\|\s*$/.test(l);
+  const isSep = (l) => /^\s*\|?\s*:?-{2,}[\s:|-]*$/.test(l) && l.includes('-');
+  const cells = (l) => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((s) => s.trim());
+
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i].replace(/\r$/, '');
     if (/^\s*```/.test(line)) {
       closeList();
       out.push(inCode ? '</code></pre>' : '<pre class="md-pre"><code>');
       inCode = !inCode;
+      i++; continue;
+    }
+    if (inCode) { out.push(esc(line)); i++; continue; }
+    if (/^\s*$/.test(line)) { closeList(); i++; continue; }
+
+    // Markdown 表格（| a | b | + |---|---|）
+    if (isRow(line) && i + 1 < lines.length && isSep(lines[i + 1])) {
+      closeList();
+      const header = cells(line);
+      let j = i + 2;
+      const rows = [];
+      while (j < lines.length && isRow(lines[j])) { rows.push(cells(lines[j])); j++; }
+      out.push('<div class="md-table-wrap"><table class="md-table"><thead><tr>' +
+        header.map((h) => `<th>${mdInline(h)}</th>`).join('') + '</tr></thead><tbody>' +
+        rows.map((r) => '<tr>' + r.map((c) => `<td>${mdInline(c)}</td>`).join('') + '</tr>').join('') +
+        '</tbody></table></div>');
+      i = j; continue;
+    }
+
+    // 引用块（> ...）
+    if (/^\s*>\s?/.test(line)) {
+      closeList();
+      const q = [];
+      while (i < lines.length && /^\s*>\s?/.test(lines[i])) {
+        q.push(lines[i].replace(/^\s*>\s?/, ''));
+        i++;
+      }
+      out.push(`<blockquote class="md-quote">${q.map(mdInline).join('<br />')}</blockquote>`);
       continue;
     }
-    if (inCode) { out.push(esc(line)); continue; }
-    if (/^\s*$/.test(line)) { closeList(); continue; }
+
     const h = line.match(/^\s*(#{1,6})\s+(.*)$/);
-    if (h) { closeList(); out.push(`<h4 class="md-h">${mdInline(h[2])}</h4>`); continue; }
-    if (/^\s*([-*_]\s*){3,}$/.test(line)) { closeList(); out.push('<hr class="md-hr" />'); continue; }
+    if (h) { closeList(); out.push(`<h4 class="md-h">${mdInline(h[2])}</h4>`); i++; continue; }
+    if (/^\s*([-*_]\s*){3,}$/.test(line)) { closeList(); out.push('<hr class="md-hr" />'); i++; continue; }
     const ul = line.match(/^\s*[-*•]\s+(.*)$/);
     if (ul) {
       if (list !== 'ul') { closeList(); out.push('<ul class="md-ul">'); list = 'ul'; }
       out.push(`<li>${mdInline(ul[1])}</li>`);
-      continue;
+      i++; continue;
     }
     const ol = line.match(/^\s*\d+[.)]\s+(.*)$/);
     if (ol) {
       if (list !== 'ol') { closeList(); out.push('<ol class="md-ol">'); list = 'ol'; }
       out.push(`<li>${mdInline(ol[1])}</li>`);
-      continue;
+      i++; continue;
     }
     closeList();
     out.push(`<p class="md-p">${mdInline(line)}</p>`);
+    i++;
   }
   closeList();
   if (inCode) out.push('</code></pre>');
@@ -304,7 +337,7 @@ function updateComposerHint() {
   else hint.textContent = '新会话';
 }
 
-/* ---------- 新工单 ---------- */
+/* ---------- 新对话 ---------- */
 function newTicket() {
   state.current = null;
   state.sessionId = null;

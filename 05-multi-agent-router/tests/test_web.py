@@ -125,10 +125,10 @@ def main() -> int:
 
         # ── 4. 提问 → 路由 / 回答 / 校验 ──
         print("\n[3] 工单 → 路由 → 专家 → 校验")
-        code, r = a.post("/api/ask", {"text": "安装后启动报 E1024 进不去", "customer": "客户A"})
+        code, r = a.post("/api/ask", {"text": "系统登录不上，一直转圈", "customer": "客户A"})
         check("ask 200", code == 200, str(r)[:80])
         t = r.get("ticket", {})
-        check("路由 = troubleshoot", t.get("route") == "troubleshoot", str(t.get("route")))
+        check("路由 = aftersale（售后）", t.get("route") == "aftersale", str(t.get("route")))
         check("有回答", bool(t.get("answer")))
         check("校验通过（有引用）", t.get("verified") is True, str(t.get("verify_note")))
         check("有 citations", len(t.get("citations", [])) >= 1)
@@ -136,18 +136,21 @@ def main() -> int:
         check("有 ticket_id", bool(t.get("ticket_id")))
         tid = t.get("ticket_id", "")
 
-        # 另一类：usage / fallback
-        code, r2 = a.post("/api/ask", {"text": "报表在哪个菜单", "customer": "客户A"})
-        check("usage 路由", r2.get("ticket", {}).get("route") == "usage", str(r2)[:60])
-        code, r3 = a.post("/api/ask", {"text": "你好，有个问题"})
+        # 其余三类：presale / insale / fallback
+        code, r2 = a.post("/api/ask", {"text": "你们的套餐怎么收费？", "customer": "客户A"})
+        check("presale 路由（售前）", r2.get("ticket", {}).get("route") == "presale", str(r2)[:60])
+        code, r2b = a.post("/api/ask", {"text": "客户嫌报价太高，能打几折？", "customer": "客户A"})
+        check("insale 路由（售中）", r2b.get("ticket", {}).get("route") == "insale", str(r2b)[:60])
+        code, r3 = a.post("/api/ask", {"text": "你好，想了解一下"})
         t3 = r3.get("ticket", {})
         check("兜底 + 需澄清", t3.get("route") == "fallback" and t3.get("need_clarify") is True, str(t3.get("route")))
         check("兜底校验通过（有向用户提问）", t3.get("verified") is True, str(t3.get("verify_note")))
+        check("route_label 是销售口径", t.get("route_label") == "售后支持", str(t.get("route_label")))
 
         # ── 5. 多用户隔离 ──
         print("\n[4] 多用户隔离")
         code, lst = a.get("/api/tickets")
-        check("A 有 3 张工单", len(lst.get("tickets", [])) == 3, str(len(lst.get("tickets", []))))
+        check("A 有 4 张工单", len(lst.get("tickets", [])) == 4, str(len(lst.get("tickets", []))))
         code, lstb = b.get("/api/tickets")
         check("B 看不到 A 的工单", len(lstb.get("tickets", [])) == 0, str(len(lstb.get("tickets", []))))
         code, r = b.get("/api/tickets/" + tid)

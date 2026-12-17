@@ -46,13 +46,20 @@ class RouterOrchestrator:
         kb: KnowledgeBase,
         memory: Memory | None = None,
         config: RouterConfig | None = None,
+        *,
+        experts: dict[str, type[ExpertBase]] | None = None,
+        router_system: str | None = None,
+        route_labels: dict[str, str] | None = None,
     ) -> None:
         self.llm = llm
         self.kb = kb
         self.memory = memory or Memory()
         self.config = config or RouterConfig()
+        # ★ 可选「场景」参数：不传 = 默认技术支持 4 类（向后兼容）
+        self.route_labels = route_labels if route_labels is not None else ROUTE_LABELS
+        self.router_system = router_system
         self.experts: dict[str, ExpertBase] = {
-            route: cls(kb) for route, cls in EXPERTS.items()
+            route: cls(kb) for route, cls in (experts or EXPERTS).items()
         }
         self.graph = self._build()
 
@@ -60,9 +67,10 @@ class RouterOrchestrator:
     def _build(self) -> Graph:
         g = Graph()
         g.add_node("load_memory", self._load_memory)
-        g.add_node("route", lambda s: route_node(s, self.llm))
+        g.add_node("route", lambda s: route_node(
+            s, self.llm, system=self.router_system, route_labels=self.route_labels))
 
-        for route in EXPERTS:
+        for route in self.experts:
             g.add_node(f"expert_{route}", self._make_expert_node(route))
 
         g.add_node("verify", self._verify)
@@ -70,12 +78,17 @@ class RouterOrchestrator:
 
         g.set_entry("load_memory")
         g.add_edge("load_memory", "route")
-        g.add_conditional("route", next_after_route)
-        for route in EXPERTS:
+        g.add_conditional("route", self._next_after_route)
+        for route in self.experts:
             g.add_edge(f"expert_{route}", "verify")
         g.add_edge("verify", "remember")
         g.add_edge("remember", "__end__")
         return g
+
+    def _next_after_route(self, state: TicketState) -> str:
+        """条件边：route → expert_<route>（不在专家表里 → 兜底）。"""
+        name = f"expert_{state.route}"
+        return name if state.route in self.experts else "expert_fallback"
 
     # ---------- 节点 ----------
     def _load_memory(self, state: TicketState) -> dict:
@@ -139,7 +152,7 @@ class RouterOrchestrator:
             entry = {
                 "text": state.ticket.text[:300],
                 "route": state.route,
-                "route_label": ROUTE_LABELS.get(state.route, state.route),
+                "route_label": self.route_labels.get(state.route, state.route),
                 "summary": state.answer[:200],
                 "verified": state.verified,
             }

@@ -12,11 +12,15 @@ from __future__ import annotations
 import json
 import re
 
-#: 关键词 → route（顺序有讲究：先 troubleshoot，再 install，最后 usage）
+#: 关键词 → route（智能销售场景：先售后，再售中，最后售前）
 _ROUTE_RULES: list[tuple[str, tuple[str, ...]]] = [
-    ("troubleshoot", ("报错", "错误", "失败", "异常", "打不开", "超时", "e1024", "崩溃", "不能用", "没反应")),
-    ("install", ("安装", "部署", "环境", "激活", "许可证", "配置", "下载", "装不上")),
-    ("usage", ("怎么用", "怎么", "在哪", "哪里", "是什么", "意思", "参数", "设置", "功能", "入口", "报表")),
+    ("aftersale", ("报错", "错误", "失败", "异常", "打不开", "超时", "崩溃", "不能用", "没反应",
+                   "登录不上", "登录不了", "续费", "到期", "退款", "投诉", "账号", "权限",
+                   "怎么用", "在哪", "导入", "导出")),
+    ("insale", ("报价", "折扣", "合同", "付款", "发票", "开票", "下单", "开通", "交付",
+                "实施", "培训", "验收", "排期")),
+    ("presale", ("价格", "套餐", "多少钱", "收费", "功能", "试用", "对比", "竞品", "演示",
+                 "介绍", "合规", "安全", "部署")),
 ]
 
 
@@ -29,7 +33,7 @@ class RuleLLM:
     def chat(self, messages: list[dict], temperature: float = 0.0) -> str:
         system = messages[0].get("content", "") if messages else ""
         user = messages[-1].get("content", "") if messages else ""
-        if "工单分派器" in system:
+        if "工单分派器" in system or "总指挥官" in system:
             return self._route(user)
         if "通用客服" in system:
             return ("请补充一下：具体是什么问题、在哪一步出现、有没有报错信息？"

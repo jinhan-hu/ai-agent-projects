@@ -1,4 +1,4 @@
-"""05 多用户平台 —— 在 router_agent 之上的一层「产品壳」。
+"""05 多用户平台 —— 智能销售 Agent 场景的「产品壳」。
 
     from webapp.platform import Platform
 
@@ -27,10 +27,12 @@ from typing import Any
 from router_agent import (
     CaseStore,
     Memory,
-    ROUTE_LABELS,
-    RouterOrchestrator,
     UserStore,
-    default_knowledge_base,
+)
+from router_agent.sales import (
+    SALES_ROUTE_LABELS,
+    SalesOrchestrator,
+    default_sales_kb,
 )
 
 
@@ -52,7 +54,8 @@ class Platform:
 
     def __init__(self, llm: Any, kb=None) -> None:
         self.llm = llm
-        self.kb = kb if kb is not None else default_knowledge_base()
+        # ★ 默认场景 = 智能销售（售前 / 售中 / 售后）—— 杭州实习项目的公开复刻
+        self.kb = kb if kb is not None else default_sales_kb()
         self.users = UserStore()
         self.cases = CaseStore()
         self._lock = threading.RLock()
@@ -108,7 +111,7 @@ class Platform:
             if mem is None:
                 mem = Memory()
                 self._memories[uid] = mem
-            orch = RouterOrchestrator(self.llm, self.kb, memory=mem)
+            orch = SalesOrchestrator(self.llm, self.kb, memory=mem)
             sid = (session_id or "").strip() or ("s-" + uuid.uuid4().hex[:10])
             try:
                 state = orch.handle(text, customer=(customer or "").strip(), session_id=sid)
@@ -123,7 +126,7 @@ class Platform:
                 "text": text,
                 "customer": (customer or "").strip(),
                 "route": state.route,
-                "route_label": ROUTE_LABELS.get(state.route, state.route),
+                "route_label": SALES_ROUTE_LABELS.get(state.route, state.route),
                 "route_confidence": round(float(state.route_confidence), 3),
                 "route_reason": state.route_reason,
                 "need_clarify": bool(state.need_clarify),
@@ -208,5 +211,5 @@ class Platform:
                 "cases": len(self.cases),
                 "members": len(self.users),
                 "knowledge_docs": len(getattr(self.kb, "docs", []) or []),
-                "routes": [{"key": k, "label": v} for k, v in ROUTE_LABELS.items()],
+                "routes": [{"key": k, "label": v} for k, v in SALES_ROUTE_LABELS.items()],
             }
