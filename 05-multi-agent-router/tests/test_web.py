@@ -92,6 +92,8 @@ def main() -> int:
         code, raw = a._do(urllib.request.Request(base + "/"))
         check("首页 200", code == 200)
         check("首页是 HTML", b"<html" in raw.lower() and b"login-view" in raw)
+        check("登录页有密码显示切换 + 确认密码字段",
+              b"pw-toggle" in raw and b"password2" in raw and b"confirm-field" in raw)
         code, meta = a.get("/api/meta")
         check("meta 200", code == 200)
         check("meta 有 4 个路由", len(meta.get("routes", [])) == 4, str(meta)[:80])

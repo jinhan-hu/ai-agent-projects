@@ -10,7 +10,7 @@
 
 ```bash
 python examples/demo.py          # 离线跑（MockLLM，不需要 API Key）
-python tests/test_all.py         # 全套 341 个测试，全部离线
+python tests/test_all.py         # 全套 342 个测试，全部离线
 ```
 
 ---
@@ -223,7 +223,7 @@ python examples/demo_tools.py
 # 检索评估：消融表 + 路由收益
 python examples/eval_retrieval.py
 
-# 全部测试（341 个，全离线）
+# 全部测试（342 个，全离线）
 python tests/test_all.py
 ```
 
@@ -456,7 +456,7 @@ python webapp/server.py --real --demo         # 真模型：通义千问（需 D
 
 | 页面 | 内容 |
 | --- | --- |
-| **登录 / 注册** | 用户名 + 密码 → HttpOnly cookie 会话；演示账号 `demo` / `demo1234` |
+| **登录 / 注册** | 用户名 + 密码 → HttpOnly cookie 会话；密码框 **👁 显示/隐藏**；注册需 **确认密码**（两次一致才提交）；演示账号 `demo` / `demo1234` |
 | **销售工作台** | 左：我的对话（按用户隔离）· 中：客户的话 + **路由徽章（售前/售中/售后）+ 置信度 + 回答**（轻量 Markdown + 引用胶囊）· 右：链路解读（校验 / 5 步轨迹 / 引用 / 工具调用） |
 | **共享案例库** | 所有用户共用：案例卡片（场景 / 问题 / 解法 / 结果 · 作者 · 权重）；提交触发**四道闸**（首次提交弹「提交前确认」） |
 
@@ -485,7 +485,7 @@ python webapp/server.py --real --demo         # 真模型：通义千问（需 D
 
 ![多用户平台前端](docs/webui/home.png)
 
-<sub>登录页 → `docs/webui/login.png` · 案例库 → `docs/webui/cases.png`</sub>
+<sub>登录页 → `docs/webui/login.png` · 注册页 → `docs/webui/register.png` · 案例库 → `docs/webui/cases.png`</sub>
 
 ---
 
@@ -686,9 +686,9 @@ names = register_mcp_tools(registry, client)
 │   ├── run_all.py        # 55 个：图引擎 / 路由 / 检索 / 记忆 / 端到端 / JSON
 │   ├── test_tools_and_eval.py  # 58 个：工具层 / 工具循环 / 专家双模式 / 评估 / 0 调用回退
 │   ├── test_retrieval.py # 36 个：BM25 / 向量 / RRF / rerank / 消融 / 规模
-│   ├── test_web.py       # 42 个：Web 平台 API / 鉴权 / 隔离 / 案例库 / 反馈
+│   ├── test_web.py       # 43 个：Web 平台 API / 鉴权 / 隔离 / 案例库 / 反馈 / 登录页静态断言
 │   ├── test_sales.py     # 25 个：智能销售场景（售前 / 售中 / 售后）
-│   └── test_all.py       # 一键跑全部（341）
+│   └── test_all.py       # 一键跑全部（342）
 └── examples/
     ├── demo.py           # 演示（离线 / --real）
     └── eval_retrieval.py # 出评估报告（消融表 + 路由收益）
@@ -698,7 +698,7 @@ names = register_mcp_tools(registry, client)
 
 ## 测试覆盖什么
 
-**341 个测试，全部离线**，重点在**编排与检索逻辑**而不是模型质量：
+**342 个测试，全部离线**，重点在**编排与检索逻辑**而不是模型质量：
 
 | 组 | 覆盖 |
 | --- | --- |
@@ -717,7 +717,7 @@ names = register_mcp_tools(registry, client)
 
 ```bash
 python tests/test_all.py
-# 总计通过 341 / 341
+# 总计通过 342 / 342
 ```
 
 ---
@@ -754,8 +754,9 @@ python tests/test_all.py
 | **v1.0.0** | ★★ **智能销售 Agent 场景**（售前 / 售中 / 售后 / 兜底）：24 篇虚构销售知识库 · 4 个销售专家 · `SalesOrchestrator` · 前端默认切换 + 品牌对齐 · **309 → 336 个测试** | ✅ |
 | **v1.0.1** | ★ 前端 **「白昼霓虹 / DAYBREAK NEON」亮色赛博朋克主题**：浅色高调底 · 霓虹青 / 电光蓝 / 品红 · HUD 角标 · 登录页两栏 hero | ✅ |
 | **v1.1.0** | ★ **Impeccable 精修**：Space Grotesk 自托管字体 · **Bento 六格结果区** · 回答反馈 👍/👎（`/api/feedback`）· 空态 Bento 示例卡 · a11y（focus / selection / 对比度）· 工具模式 0 调用→固定检索防呆 · **336 → 341 个测试** | ✅ |
+| **v1.1.1** | ★ 登录/注册表单：**密码框 👁 显示/隐藏**（`aria-pressed` / `aria-label` 同步）· 注册加 **确认密码**（两次不一致 → 报错、不提交）· `?mode=register` 深链 | ✅ |
 
-**当前版本：v1.1.0 ｜ ★ 341 个离线测试 ｜ ★ 9 个演示脚本 ｜ ★ 智能销售 Agent（售前 / 售中 / 售后）**
+**当前版本：v1.1.1 ｜ ★ 342 个离线测试 ｜ ★ 9 个演示脚本 ｜ ★ 智能销售 Agent（售前 / 售中 / 售后）**
 
 **★ 9 个脚本各自测什么：**
 

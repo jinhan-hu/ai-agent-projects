@@ -208,10 +208,25 @@ a { color: var(--blue); }
 .auth-tab.active { background: var(--ink); color: #fff; box-shadow: 0 4px 14px rgba(8, 16, 44, 0.28); }
 
 .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
-.field > span {
+.field > span, .field > label {
   font-family: var(--mono); font-size: 11px; letter-spacing: 1.4px;
   color: var(--muted); font-weight: 600; text-transform: uppercase;
 }
+.field > label { display: block; cursor: pointer; }
+.pw-wrap { position: relative; display: flex; align-items: center; }
+.pw-wrap input { padding-right: 46px; }
+.pw-toggle {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  width: 34px; height: 34px; border-radius: 9px; border: 0; background: transparent;
+  color: var(--muted); display: grid; place-items: center; cursor: pointer;
+  transition: background .15s ease, color .15s ease;
+}
+.pw-toggle:hover { background: rgba(8, 16, 44, 0.06); color: var(--ink); }
+.pw-toggle svg { width: 18px; height: 18px; }
+.pw-toggle .eye-closed { display: none; }
+.pw-toggle[aria-pressed="true"] .eye-open { display: none; }
+.pw-toggle[aria-pressed="true"] .eye-closed { display: block; }
+.pw-toggle[aria-pressed="true"] { color: var(--blue); }
 .field input, .field textarea, #customer-input, #ask-input {
   width: 100%; border-radius: 11px; border: 1.5px solid var(--line-2);
   background: #fff; color: var(--ink); font-size: 13.5px;

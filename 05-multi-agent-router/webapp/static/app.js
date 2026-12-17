@@ -73,15 +73,30 @@ function showLogin() {
   $('#app-view').hidden = true;
   $('#login-view').hidden = false;
   $('#password').value = '';
+  $('#password2').value = '';
   $('#auth-error').hidden = true;
+  setAuthMode('login');
+}
+
+function setPwVisible(btn, visible) {
+  const input = document.getElementById(btn.dataset.target);
+  if (!input) return;
+  input.type = visible ? 'text' : 'password';
+  btn.setAttribute('aria-pressed', visible ? 'true' : 'false');
+  btn.setAttribute('aria-label', visible ? '隐藏密码' : '显示密码');
+  btn.title = visible ? '隐藏密码' : '显示密码';
 }
 
 function setAuthMode(mode) {
   state.authMode = mode;
   $$('.auth-tab').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
   $('#display-field').hidden = mode !== 'register';
+  $('#confirm-field').hidden = mode !== 'register';
   $('#auth-submit').textContent = mode === 'login' ? '登录 →' : '注册并登录 →';
   $('#auth-error').hidden = true;
+  $('#password').setAttribute('autocomplete', mode === 'register' ? 'new-password' : 'current-password');
+  if (mode !== 'register') $('#password2').value = '';
+  $$('.pw-toggle').forEach((b) => setPwVisible(b, false));
 }
 
 function showAuthError(msg) {
@@ -96,6 +111,14 @@ async function onAuthSubmit(e) {
   const password = $('#password').value;
   const display_name = $('#display-name').value.trim();
   if (!username || !password) { showAuthError('请填用户名和密码'); return; }
+  if (state.authMode === 'register') {
+    if (password.length < 6) { showAuthError('密码至少 6 位'); $('#password').focus(); return; }
+    if (password !== $('#password2').value) {
+      showAuthError('两次输入的密码不一致，请再检查一下');
+      $('#password2').focus();
+      return;
+    }
+  }
   const btn = $('#auth-submit');
   btn.disabled = true;
   try {
@@ -536,6 +559,9 @@ async function onCaseConfirm() {
 function bind() {
   $$('.auth-tab').forEach((b) => b.addEventListener('click', () => setAuthMode(b.dataset.mode)));
   $('#auth-form').addEventListener('submit', onAuthSubmit);
+  $$('.pw-toggle').forEach((b) => {
+    b.addEventListener('click', () => setPwVisible(b, b.getAttribute('aria-pressed') !== 'true'));
+  });
 
   $('#logout-btn').addEventListener('click', async () => {
     try { await api('/api/auth/logout', { method: 'POST' }); } catch (e) { /* ignore */ }
@@ -591,6 +617,7 @@ function bind() {
 async function init() {
   bind();
   setAuthMode('login');
+  if (new URLSearchParams(location.search).get('mode') === 'register') setAuthMode('register');
   try {
     state.meta = await api('/api/meta');
     renderExamples();
@@ -608,6 +635,7 @@ async function init() {
     enterApp(me.user);
   } catch (e) {
     showLogin();
+    if (new URLSearchParams(location.search).get('mode') === 'register') setAuthMode('register');
   }
 }
 
