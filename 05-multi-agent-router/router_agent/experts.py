@@ -1,4 +1,4 @@
-"""四个专家 Agent。
+﻿"""四个专家 Agent。
 
 两种执行模式（★ 这是本项目一个重要的兼容设计）：
 
@@ -94,7 +94,18 @@ class ExpertBase:
         """执行专家。能走工具就走工具，否则回退固定模式。"""
         can_use_tools = enable_tools and callable(getattr(llm, "chat_with_tools", None))
         if can_use_tools:
-            return self._run_with_tools(state, llm)
+            out = self._run_with_tools(state, llm)
+            # ★ v1.1 防呆：工具模式下模型一次 kb_search 都没调（该查没查 → 容易编来源）
+            #   → 回退固定检索模式（先 kb.search 再生成），保证回答有资料依据。
+            stats = out.get("tool_stats") or {}
+            if self.config.route != "fallback" and stats.get("tool_calls", 0) == 0:
+                fixed = self._run_fixed(state, llm)
+                fixed["tool_stats"] = {
+                    **(fixed.get("tool_stats") or {}),
+                    "fallback_reason": "工具模式 0 次调用 → 固定检索",
+                }
+                return fixed
+            return out
         return self._run_fixed(state, llm)
 
     # ---------- 模式 ①：工具调用 ----------
@@ -233,3 +244,4 @@ def _extract_next_steps(answer: str) -> list[str]:
         if m:
             steps.append(m.group(1)[:100])
     return steps[:5]
+

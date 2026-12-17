@@ -10,7 +10,7 @@
 
 ```bash
 python examples/demo.py          # 离线跑（MockLLM，不需要 API Key）
-python tests/test_all.py         # 全套 336 个测试，全部离线
+python tests/test_all.py         # 全套 341 个测试，全部离线
 ```
 
 ---
@@ -223,7 +223,7 @@ python examples/demo_tools.py
 # 检索评估：消融表 + 路由收益
 python examples/eval_retrieval.py
 
-# 全部测试（336 个，全离线）
+# 全部测试（341 个，全离线）
 python tests/test_all.py
 ```
 
@@ -479,7 +479,9 @@ python webapp/server.py --real --demo         # 真模型：通义千问（需 D
 **★ 离线也能看：** `webapp/rule_llm.py` 是关键词路由 + 资料摘录的 RuleLLM —— 没配 API Key 也能跑通全流程。
 **★ 真模型：** `--real` → `qwen-plus`（实测 3/3 路由 95% · verified：售前 2 引用 / 售中 1 / 售后 2）。
 
-**★ 界面（v1.0.1「白昼霓虹」）：** 亮色赛博朋克 —— 浅色高调底 + 霓虹青 / 电光蓝 / 品红、HUD 角标、硬边卡片与错位投影、登录页两栏 hero；路由语义色（售前=蓝 / 售中=青 / 售后=玫 / 兜底=琥珀）· 置信度条 · 轨迹时间线。
+**★ 界面（v1.1「白昼霓虹」+ Impeccable 精修）：** 亮色赛博朋克 —— 浅色高调底 + 霓虹青 / 电光蓝 / 品红；**Space Grotesk** 自托管 display 字体（`static/fonts/` 41KB）；**Bento 六格结果区**（路由 / 置信度 / 校验 / 轨迹 / 引用 / 工具）；回答反馈 **👍/👎**（`POST /api/feedback`）；`::selection` · `:focus-visible` · 对比度修正。
+**★ 设计工具：** 这一轮用 [Impeccable](https://github.com/pbakaus/impeccable)（skill）的 craft-floor + [ui-ux-pro-max](https://github.com/ChenYiming-aaa/dsh-ui-ux-pro-max)（DSH 插件：`design_recommend` / `design_review` / `design_search`）做的精修。
+**★ 防呆（v1.1）：** 工具模式下模型**一次 kb_search 都不调**（容易编来源）→ 自动回退固定检索模式（`tool_stats.fallback_reason`）。
 
 ![多用户平台前端](docs/webui/home.png)
 
@@ -679,14 +681,14 @@ names = register_mcp_tools(registry, client)
 │   ├── platform.py       # 平台层：账户 / 每用户 Memory / 工单 / 共享案例
 │   ├── server.py         # 标准库 ThreadingHTTPServer + JSON API + 静态
 │   ├── rule_llm.py       # 离线 RuleLLM（无 key 也能看前端）
-│   └── static/           # index.html · styles.css · app.js
+│   └── static/           # index.html · styles.css · app.js · fonts/（Space Grotesk woff2）
 ├── tests/
 │   ├── run_all.py        # 55 个：图引擎 / 路由 / 检索 / 记忆 / 端到端 / JSON
-│   ├── test_tools_and_eval.py  # 56 个：工具层 / 工具循环 / 专家双模式 / 评估
+│   ├── test_tools_and_eval.py  # 58 个：工具层 / 工具循环 / 专家双模式 / 评估 / 0 调用回退
 │   ├── test_retrieval.py # 36 个：BM25 / 向量 / RRF / rerank / 消融 / 规模
-│   ├── test_web.py       # 39 个：Web 平台 API / 鉴权 / 隔离 / 案例库
+│   ├── test_web.py       # 42 个：Web 平台 API / 鉴权 / 隔离 / 案例库 / 反馈
 │   ├── test_sales.py     # 25 个：智能销售场景（售前 / 售中 / 售后）
-│   └── test_all.py       # 一键跑全部（336）
+│   └── test_all.py       # 一键跑全部（341）
 └── examples/
     ├── demo.py           # 演示（离线 / --real）
     └── eval_retrieval.py # 出评估报告（消融表 + 路由收益）
@@ -696,7 +698,7 @@ names = register_mcp_tools(registry, client)
 
 ## 测试覆盖什么
 
-**336 个测试，全部离线**，重点在**编排与检索逻辑**而不是模型质量：
+**341 个测试，全部离线**，重点在**编排与检索逻辑**而不是模型质量：
 
 | 组 | 覆盖 |
 | --- | --- |
@@ -715,7 +717,7 @@ names = register_mcp_tools(registry, client)
 
 ```bash
 python tests/test_all.py
-# 总计通过 336 / 336
+# 总计通过 341 / 341
 ```
 
 ---
@@ -751,8 +753,9 @@ python tests/test_all.py
 | **v0.9.0** | ★★ **多用户平台前端**（Web UI：登录 / 工单工作台 / 共享案例库；stdlib HTTP + 原生 JS，零依赖）+ 分析页上线（htmlpreview） | ✅ |
 | **v1.0.0** | ★★ **智能销售 Agent 场景**（售前 / 售中 / 售后 / 兜底）：24 篇虚构销售知识库 · 4 个销售专家 · `SalesOrchestrator` · 前端默认切换 + 品牌对齐 · **309 → 336 个测试** | ✅ |
 | **v1.0.1** | ★ 前端 **「白昼霓虹 / DAYBREAK NEON」亮色赛博朋克主题**：浅色高调底 · 霓虹青 / 电光蓝 / 品红 · HUD 角标 · 登录页两栏 hero | ✅ |
+| **v1.1.0** | ★ **Impeccable 精修**：Space Grotesk 自托管字体 · **Bento 六格结果区** · 回答反馈 👍/👎（`/api/feedback`）· 空态 Bento 示例卡 · a11y（focus / selection / 对比度）· 工具模式 0 调用→固定检索防呆 · **336 → 341 个测试** | ✅ |
 
-**当前版本：v1.0.1 ｜ ★ 336 个离线测试 ｜ ★ 9 个演示脚本 ｜ ★ 智能销售 Agent（售前 / 售中 / 售后）**
+**当前版本：v1.1.0 ｜ ★ 341 个离线测试 ｜ ★ 9 个演示脚本 ｜ ★ 智能销售 Agent（售前 / 售中 / 售后）**
 
 **★ 9 个脚本各自测什么：**
 

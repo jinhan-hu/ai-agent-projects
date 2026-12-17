@@ -65,7 +65,7 @@
         <div class="demo-hint">演示账号：<code>demo</code> / <code>demo1234</code></div>
       </div>
     </div>
-    <footer class="login-foot">v1.0.1 · 杭州「智能销售 Agent」开源复刻版 · stdlib HTTP + vanilla JS · zero dependency</footer>
+    <footer class="login-foot">v1.1.0 · 杭州「智能销售 Agent」开源复刻版 · stdlib HTTP + vanilla JS · zero dependency</footer>
   </section>
 
   <!-- ═════════ 主界面 ═════════ -->
@@ -129,27 +129,62 @@
             <span class="spinner"></span> 正在路由 → 专家 → 校验…
           </div>
 
-          <div id="t-result" class="result-wrap">
-            <div class="route-banner" id="t-banner">
-              <div class="route-main">
-                <div class="route-kicker">ROUTE · 路由判定</div>
-                <div class="route-label" id="t-route-label">—</div>
-                <div class="route-reason" id="t-route-reason"></div>
-              </div>
-              <div class="route-side">
-                <div class="conf-num"><span id="t-conf-num">—</span><span class="pct">%</span></div>
-                <div class="conf-caption">置信度</div>
-                <div class="conf-bar"><i id="t-conf-bar"></i></div>
-                <div class="chips" id="t-badges"></div>
-              </div>
-            </div>
+            <div id="t-result" class="result-wrap">
+              <div class="bento" id="t-bento">
+                <div class="bento-tile bento-route" id="t-banner" data-route="">
+                  <div class="bento-top">
+                    <div class="bento-k">路由判定</div>
+                    <div class="chips" id="t-badges"></div>
+                  </div>
+                  <div class="route-label" id="t-route-label">—</div>
+                  <div class="route-reason" id="t-route-reason"></div>
+                </div>
 
-            <div class="answer-card">
-              <div class="card-kicker">ANSWER · 专家回答</div>
-              <div class="answer-text" id="t-answer"></div>
-              <div class="cites" id="t-cites"></div>
+                <div class="bento-tile bento-conf">
+                  <div class="bento-k">置信度</div>
+                  <div class="conf-num"><span id="t-conf-num">—</span><span class="pct">%</span></div>
+                  <div class="conf-bar"><i id="t-conf-bar"></i></div>
+                </div>
+
+                <div class="bento-tile bento-verify">
+                  <div class="bento-k">独立校验</div>
+                  <div class="stat-big" id="t-verify-word">—</div>
+                  <div class="stat-sub" id="t-verify-sub"></div>
+                </div>
+
+                <div class="bento-tile bento-stat">
+                  <div class="bento-k">执行轨迹</div>
+                  <div class="stat-big"><span id="t-step-num">—</span><span class="unit">步</span></div>
+                  <div class="stat-sub" id="t-step-ms"></div>
+                </div>
+
+                <div class="bento-tile bento-stat">
+                  <div class="bento-k">引用来源</div>
+                  <div class="stat-big"><span id="t-cite-num">—</span><span class="unit">条</span></div>
+                  <div class="stat-sub">已标注 [来源]</div>
+                </div>
+
+                <div class="bento-tile bento-stat bento-tools">
+                  <div class="bento-k">工具调用</div>
+                  <div class="stat-big"><span id="t-tool-num">—</span><span class="unit">次</span></div>
+                  <div class="stat-sub" id="t-tool-sub"></div>
+                </div>
+              </div>
+
+              <div class="answer-card">
+                <div class="answer-text" id="t-answer"></div>
+                <div class="cites" id="t-cites"></div>
+              </div>
+
+              <div class="feedback-row">
+                <div class="ai-note"><span class="ai-dot"></span>由 AI 生成 · 已通过规则校验 · 引用可核对</div>
+                <div class="feedback" id="t-feedback">
+                  <span class="fb-q">这条回答有用吗？</span>
+                  <button class="fb-btn" type="button" data-fb="up">有用</button>
+                  <button class="fb-btn" type="button" data-fb="down">没用</button>
+                </div>
+              </div>
             </div>
-          </div>
         </div>
 
         <form id="ask-form" class="composer" autocomplete="off">

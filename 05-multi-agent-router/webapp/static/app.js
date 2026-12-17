@@ -26,6 +26,7 @@ const state = {
   meta: null,
   cases: [],
   pendingCase: null,
+  feedback: {},
 };
 
 /* ---------- 小工具 ---------- */
@@ -277,8 +278,9 @@ function renderTicket() {
   $('#t-meta-id').textContent = '#' + t.ticket_id;
   $('#t-text').textContent = t.text;
 
-  const banner = $('#t-banner');
-  banner.dataset.route = t.route || '';
+  const route = t.route || '';
+  $('#t-banner').dataset.route = route;
+  $('#t-bento').dataset.route = route;
   $('#t-route-label').textContent = t.route_label || t.route || '—';
   $('#t-route-reason').textContent = t.route_reason || '';
 
@@ -287,24 +289,53 @@ function renderTicket() {
   $('#t-conf-bar').style.width = Math.max(2, conf) + '%';
 
   const badges = [];
-  if (t.verified) badges.push('<span class="pill pill-green">✓ 校验通过</span>');
-  else badges.push('<span class="pill pill-rose">✗ 校验未通过</span>');
   if (t.need_clarify) badges.push('<span class="pill pill-amber">需澄清</span>');
   if (t.asked_user && t.asked_user.length) badges.push('<span class="pill pill-violet">模型主动提问</span>');
   $('#t-badges').innerHTML = badges.join('');
-  $('#t-badges').style.justifyContent = 'flex-end';
+
+  // ── Bento 数字 ──
+  const trace = t.trace || [];
+  const totalMs = trace.reduce((a, s) => a + (s.duration_ms || 0), 0);
+  $('#t-step-num').textContent = trace.length;
+  $('#t-step-ms').textContent = totalMs >= 1000 ? (totalMs / 1000).toFixed(1) + ' s 合计' : totalMs + ' ms 合计';
+  const cites = t.citations || [];
+  $('#t-cite-num').textContent = cites.length;
+  const ts = t.tool_stats || {};
+  $('#t-tool-num').textContent = ts.tool_calls != null ? ts.tool_calls : 0;
+  $('#t-tool-sub').textContent = ts.rounds != null
+    ? `轮数 ${ts.rounds} · ${ts.used_tools ? '已用工具' : '未用工具'}` : '';
+
+  const vw = $('#t-verify-word');
+  vw.textContent = t.verified ? '通过' : '未通过';
+  vw.classList.toggle('is-ok', !!t.verified);
+  vw.classList.toggle('is-bad', !t.verified);
+  $('#t-verify-sub').textContent = (t.verify_note && t.verify_note !== '通过')
+    ? t.verify_note : `${cites.length} 条引用可追溯`;
 
   $('#t-answer').innerHTML = formatAnswer(t.answer) || '<span style="color:var(--faint)">（无回答）</span>';
 
-  const cites = t.citations || [];
   $('#t-cites').innerHTML = cites.length
     ? cites.map((c) => `<span class="cite-chip">◈ ${esc(c)}</span>`).join('')
     : '<span style="color:var(--faint);font-size:11.5px">无引用（兜底专家不要求引用）</span>';
+
+  renderFeedback(t);
 
   $('#t-loading').hidden = true;
   $('#t-result').hidden = false;
 
   renderInspector(t);
+}
+
+function renderFeedback(t) {
+  const wrap = $('#t-feedback');
+  if (!wrap) return;
+  const fb = state.feedback[t.ticket_id];
+  $$('.fb-btn', wrap).forEach((b) => {
+    const on = !!fb && fb === b.dataset.fb;
+    b.classList.toggle('active', on);
+    b.disabled = !!fb;
+  });
+  $('.fb-q', wrap).textContent = fb ? '已记录你的反馈，谢谢' : '这条回答有用吗？';
 }
 
 function renderInspector(t) {
@@ -538,6 +569,22 @@ function bind() {
     $('#case-form-actions').hidden = false;
     state.pendingCase = null;
   });
+
+  // 回答反馈（事件委托）
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest ? e.target.closest('.fb-btn') : null;
+    if (!btn || btn.disabled) return;
+    const tid = state.current && state.current.ticket_id;
+    if (!tid || state.feedback[tid]) return;
+    try {
+      await api('/api/feedback', { method: 'POST', body: JSON.stringify({ ticket_id: tid, value: btn.dataset.fb }) });
+      state.feedback[tid] = btn.dataset.fb;
+      renderFeedback(state.current);
+      toast(btn.dataset.fb === 'up' ? '已记录：有用' : '已记录：没用 —— 谢谢，会用来改进');
+    } catch (err) {
+      toast(err.message);
+    }
+  });
 }
 
 /* ---------- 初始化 ---------- */
@@ -567,16 +614,22 @@ async function init() {
 function renderExamples() {
   const ex = (state.meta && state.meta.examples) || [];
   if (!ex.length) return;
+  const routes = (state.meta && state.meta.routes) || [];
+  const labelOf = (k) => { const r = routes.find((x) => x.key === k); return r ? r.label : k; };
   const html = ex.map((e) =>
-    `<button type="button" class="example-chip" data-route="${esc(e.route)}">${esc(e.text)}</button>`).join('');
+    `<button type="button" class="example-card" data-route="${esc(e.route)}">` +
+    `<span class="example-k"><i class="dot ${ROUTE_DOT[e.route] || ''}"></i>${esc(labelOf(e.route))}</span>` +
+    `<span class="example-t">${esc(e.text)}</span>` +
+    `<span class="example-arrow">→</span></button>`).join('');
   const chipsHtml = ex.map((e) =>
     `<button type="button" class="composer-chip" data-route="${esc(e.route)}">${esc(e.text)}</button>`).join('');
   $('#examples').innerHTML = html;
   $('#composer-chips').innerHTML = chipsHtml;
-  $$('#examples .example-chip, #composer-chips .composer-chip').forEach((b) => {
+  $$('#examples .example-card, #composer-chips .composer-chip').forEach((b) => {
     b.addEventListener('click', () => {
       const ta = $('#ask-input');
-      ta.value = b.textContent;
+      const t = b.querySelector('.example-t') || b;
+      ta.value = t.textContent.trim();
       ta.focus();
       ta.dispatchEvent(new Event('input'));
     });

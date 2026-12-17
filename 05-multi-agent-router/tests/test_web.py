@@ -136,6 +136,14 @@ def main() -> int:
         check("有 ticket_id", bool(t.get("ticket_id")))
         tid = t.get("ticket_id", "")
 
+        # ── 回答反馈 👍/👎 ──
+        code, r = a.post("/api/feedback", {"ticket_id": tid, "value": "up"})
+        check("回答反馈 200（up）", code == 200 and r.get("feedback", {}).get("value") == "up", str(r)[:80])
+        code, r = a.post("/api/feedback", {"ticket_id": tid, "value": "meh"})
+        check("非法反馈值 → 400", code == 400, str(code))
+        code, r = b.post("/api/feedback", {"ticket_id": tid, "value": "up"})
+        check("B 不能给 A 的工单反馈 → 404", code == 404, str(code))
+
         # 其余三类：presale / insale / fallback
         code, r2 = a.post("/api/ask", {"text": "你们的套餐怎么收费？", "customer": "客户A"})
         check("presale 路由（售前）", r2.get("ticket", {}).get("route") == "presale", str(r2)[:60])

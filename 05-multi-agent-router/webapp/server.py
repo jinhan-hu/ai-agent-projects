@@ -31,7 +31,7 @@ from router_agent.sales import SALES_ROUTE_LABELS  # noqa: E402
 from webapp.platform import Platform, PlatformError  # noqa: E402
 from webapp.rule_llm import RuleLLM  # noqa: E402
 
-VERSION = "1.0.1"
+VERSION = "1.1.0"
 STATIC = _HERE / "static"
 COOKIE = "router_session"
 COOKIE_MAX_AGE = 24 * 3600
@@ -213,6 +213,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/cases":
             result = self.platform.submit_case(token, data)
             self._json(200, {"result": result})
+            return
+
+        if path == "/api/feedback":
+            fb = self.platform.feedback(token, data.get("ticket_id", ""), data.get("value", ""))
+            self._json(200, {"feedback": fb})
             return
 
         self._json(404, {"error": "not found", "code": "not_found"})

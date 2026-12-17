@@ -62,6 +62,7 @@ class Platform:
         self._memories: dict[str, Memory] = {}
         self._tickets: dict[str, list[dict]] = {}     # user_id → [ticket, ...]（新在前）
         self._by_id: dict[str, dict] = {}             # ticket_id → ticket
+        self._feedback: dict[str, dict] = {}          # ticket_id → {value, user_id, created_at}
 
     # ══════════════════ 账户 ══════════════════
     def register(self, username: str, password: str, display_name: str = "") -> dict:
@@ -172,6 +173,25 @@ class Platform:
             if rec is None or rec.get("user_id") != sess.user_id:
                 raise PlatformError("工单不存在（或不属于当前用户）", "not_found", 404)
             return rec
+
+    # ══════════════════ 回答反馈（👍 / 👎）══════════════════
+    def feedback(self, token: str, ticket_id: str, value: str) -> dict:
+        """记录用户对一条回答的反馈（up / down）。"""
+        sess = self._require_session(token)
+        if value not in ("up", "down"):
+            raise PlatformError("反馈值只能是 up 或 down", "bad_request")
+        with self._lock:
+            rec = self._by_id.get(ticket_id or "")
+            if rec is None or rec.get("user_id") != sess.user_id:
+                raise PlatformError("工单不存在（或不属于当前用户）", "not_found", 404)
+            fb = {
+                "ticket_id": ticket_id,
+                "value": value,
+                "user_id": sess.user_id,
+                "created_at": _now_iso(),
+            }
+            self._feedback[ticket_id] = fb
+            return fb
 
     # ══════════════════ 共享案例库（四道闸）══════════════════
     def submit_case(self, token: str, data: dict) -> dict:

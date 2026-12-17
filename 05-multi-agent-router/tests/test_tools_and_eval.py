@@ -220,6 +220,19 @@ def test_expert_modes() -> None:
     check("工具调用被记录", st.tool_stats.get("tool_calls") == 1, str(st.tool_stats))
     check("校验通过（有引用）", st.verified is True, st.verify_note)
 
+    # 4.1b ★ 工具模式 0 次调用 → 回退固定检索（防「没查就编」）
+    llm0 = MockToolLLM([
+        '{"route":"troubleshoot","confidence":0.95,"reason":"含错误码","need_clarify":false}',
+        "我猜是许可证问题 [来源: 编的]",
+        "E1024 是许可证校验失败 [来源: 故障手册 §2]",
+    ])
+    orch0 = RouterOrchestrator(llm0, kb)
+    st0 = orch0.handle("启动报 E1024", customer="客户D")
+    check("★ 工具模式 0 调用 → 回退固定检索",
+          st0.tool_stats.get("mode") == "fixed" and st0.tool_stats.get("fallback_reason") is not None,
+          str(st0.tool_stats))
+    check("回退后 used_tools=False", st0.tool_stats.get("used_tools") is False, str(st0.tool_stats))
+
     # 4.2 固定模式（LLM 只支持 chat）→ 优雅降级
     llm2 = MockLLM([
         '{"route":"install","confidence":0.95,"reason":"问安装","need_clarify":false}',
