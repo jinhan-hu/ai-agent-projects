@@ -10,7 +10,7 @@
 
 ```bash
 python examples/demo.py          # 离线跑（MockLLM，不需要 API Key）
-python tests/test_all.py         # 全套 410 个测试，全部离线
+python tests/test_all.py         # 全套 416 个测试，全部离线
 ```
 
 ---
@@ -223,7 +223,7 @@ python examples/demo_tools.py
 # 检索评估：消融表 + 路由收益
 python examples/eval_retrieval.py
 
-# 全部测试（410 个，全离线）
+# 全部测试（416 个，全离线）
 python tests/test_all.py
 ```
 
@@ -489,37 +489,48 @@ python webapp/server.py --real --demo         # 真模型：通义千问（需 D
 
 ---
 
-## 客户公司查询：联网搜索 → 抓页 → LLM 抽取（v1.4.0）
+## 客户公司查询：多源联网搜索 → 抓页 → LLM 抽取（v1.5.0）
 
 **场景：** 销售在「客户公司」输入框里填**任意公司名**（耐克 / 宁德时代 / …）→ Agent 去**网上搜**公开资料 → 抓公开页面 → LLM 抽成结构化「公司档案」→ **后面的对话围绕这份档案展开**（性质 / 规模 / 地址 / 成立 / 注册资本 / 法定代表人）。
 
 **★ 不是固定名单、不是本地知识库 RAG** —— 数据不在本地库里，是**当场去网上查**的：
 
 ```
-公司名 → 今日头条搜索（so.toutiao.com，HTML 里解析出 ~10 条：标题/摘要/链接 + 公司卡片）
-       → 抓可访问的公开页面（官网 / m.baike.com / MBA智库…；被 403/419 反爬的站自动跳过）
-       → 把「搜索摘要 + 页面摘录」交给 LLM 抽成公司档案 JSON（带 sources 来源链接）
+公司名 → 今日头条搜索（主）→ 不足 3 条再 360 搜索（带 cookie）→ 再 DuckDuckGo HTML
+       → 同时查 百度百科开放卡片（结构化：创立时间 / 总部 / 年营业额 / CEO…）+ 中文维基摘要
+       → 抓可访问的公开页面（官网 / m.baike.com / MBA智库 / 360百科…；403/419 反爬站自动跳过）
+       → 「搜索摘要 + 百科卡片 + 页面摘录」→ LLM 抽成公司档案 JSON（带 sources）
        → ticket.company → 前端「客户公司档案」卡（含参考链接）
 ```
 
-- `router_agent/company_web.py`：`WebCompanyResearcher`（搜索 / 抓页 / 抽取 / 缓存）
-- 搜索源：**今日头条搜索**（主，解析 `ala-data` JSON）；**DuckDuckGo HTML** 备援（被限流时自动空）
-- 页面抓取：跳过 百度百科 / 企查查 / 天眼查 / 爱企查 等反爬站（只给摘要）；官网 / m.baike.com / MBA智库 等可抓
+- `router_agent/company_web.py`：`WebCompanyResearcher`（多源搜索 / 抓页 / 抽取 / 缓存）
+- 搜索源：**今日头条搜索**（主，解析 `ala-data` JSON）→ **360 搜索**（备援，带 cookie）→ **DuckDuckGo HTML**（兜底）
+- 事实补充：**百度百科开放卡片**（`BaikeLemmaCardApi`，免验证码：总部 / 成立 / 营收 / CEO…）+ **中文维基摘要**
+- 页面抓取：跳过 百度百科页面 / 企查查 / 天眼查 / 爱企查 等反爬站（只给摘要）；官网 / m.baike.com / MBA智库 / 360百科 等可抓
 - LLM 抽取（qwen-plus）：`found / name / short_name / industry / company_type / city / address / founded / employees_label / reg_capital / legal_rep / status / website / tags / summary / sources`
-- 只读公开页、低频（每次 1 次搜索 + 最多 2 个页面）、不绕过验证码 / 登录
+- 只读公开页、低频、不绕过验证码 / 登录
+- ★ **失败不缓存**（v1.5.0）：`None` 不入缓存，下次重查能成功；只缓存查到的档案
 - 查不到时如实给 `company_note`：**「已联网搜索，但没找到「xx」的公司信息」**
+
+**★ 为什么不用百度搜索（实测 2026-12-17）：**
+- 百度网页搜索：普通 / 带 cookie（先访问百度首页）/ 移动端 UA / 完整浏览器头 → 全部跳 `百度安全验证`（wappass captcha）
+- 连 **headless Chrome 真浏览器** 也被拦（返回 11.9KB 验证页，无结果）→ 从这台机器（海外 IP）走不通
+- 但 **百度百科开放 API** 不用验证码 → 已接入（`BaikeLemmaCardApi`）：阿迪达斯 → 中文名 / 外文名 / 所属行业 / 创立时间 1949-8-18 / 创始人 / 总部 / 年营业额 236.83 亿欧（2024）/ CEO / 总市值…
+- **360 搜索**带 cookie 能过（200，14 条结果）→ 已作为第二搜索源；维基百科 API 合规 UA 能过 → 已接入摘要
+- ★ **「阿迪达斯查不到」的根因**：上一次失败被 `_cache` 记住（`None` 永久缓存）→ 之后重试永远 None。v1.5.0：失败不缓存 + 多源备援（360 / 百科 / 维基）
 
 **★ 实测（qwen-plus，2026-12-17）：**
 
 | 输入 | 结果 |
 | --- | --- |
 | 公司 **「耐克」** + 「我们想了解一下你们的套餐」 | **34.4s** 全链路；搜到 8 条 + 公司卡 246 字 + 抓 2 页 → **耐克公司 · 体育用品 · 外资 · 1962 · 美国俄勒冈州比弗顿市 · 鲍尔曼大道一号 · 4 标签 · 3 条 source**；回答结合耐克「全球化 / 多渠道零售」匹配套餐；verified |
+| 公司 **「阿迪达斯」** + 「我们公司想了解一下你们的套餐」 | **36.4s** 全链路 → **阿迪达斯股份公司 · 运动用品 · 1949-08-18 · 59,000多名 · 黑措根奥拉赫 · 法人 阿道夫·阿迪·达斯勒 · 4 标签 · 3 条 source**；回答结合「德国注册 / 超 5.9 万员工 / GDPR」给混合部署方案；verified |
 
-> 页面样子见 `docs/webui/company.png`（耐克 · 联网查到的档案卡 + 参考链接）。
+> 页面样子见 `docs/webui/company.png`（阿迪达斯 · 联网查到的档案卡 + 参考链接）。
 
 **★ 另一条路：`company_lookup` 工具** —— 挂给 3 个销售专家（`ExpertBase.extra_tools`）；对话里提到公司名时，模型也可自己调 `company_lookup(query)`（同一个 `WebCompanyResearcher`，走缓存）。
 
-**★ 离线 / 测试用：** `--mock-company` 可切回 v1.3.0 的本地 `MockCompanyProvider`（10 家中国公司档案）—— 仅用于离线测试与兜底，**不是默认路径**。`tests/test_company.py`（27）+ `tests/test_company_web.py`（27，离线合成数据）覆盖。
+**★ 离线 / 测试用：** `--mock-company` 可切回 v1.3.0 的本地 `MockCompanyProvider`（10 家中国公司档案）—— 仅用于离线测试与兜底，**不是默认路径**。`tests/test_company.py`（27）+ `tests/test_company_web.py`（33，离线合成数据：头条 / 360 解析、prompt、抽取、缓存、失败不缓存、fallback）覆盖。
 
 **API：** `POST /api/ask` 加 `company` → `ticket.company`（档案 dict，含 `sources`）/ `ticket.company_note`；`GET /api/companies` 在联网模式下返回空（没有固定名单）。
 
@@ -742,7 +753,7 @@ names = register_mcp_tools(registry, client)
 │   ├── eval.py           # 检索评估：Recall@k / MRR / 跨类污染率
 │   ├── sales.py          # ★ v1.0.0 智能销售场景（售前/售中/售后 + 24 篇知识库）
 │   ├── company.py        # ★ v1.3.0 客户公司查询工具 + Mock 10 家（离线测试 / --mock-company）
-│   ├── company_web.py    # ★ v1.4.0 联网查公司：今日头条搜索 → 抓页 → LLM 抽取
+│   ├── company_web.py    # ★ v1.4.0→v1.5.0 联网查公司：头条+360 搜索 → 百度百科卡/维基 → 抓页 → LLM 抽取
 │   └── orchestrator.py   # 组装图 + 校验（experts / router_system / route_labels 可传）
 ├── webapp/               # ★ v0.9.0 多用户平台前端（零依赖）
 │   ├── platform.py       # 平台层：账户 / 每用户 Memory / 工单 / 共享案例
@@ -758,8 +769,8 @@ names = register_mcp_tools(registry, client)
 │   ├── test_sales.py     # 25 个：智能销售场景（售前 / 售中 / 售后）
 │   ├── test_concurrency.py # 8 个：15 用户同时提问（慢 LLM）—— 并发度 + 隔离
 │   ├── test_company.py   # 27 个：客户公司查询（provider / 工具 / 工具循环 / 注入）
-│   ├── test_company_web.py # 27 个：联网查公司（头条解析 / DDG / prompt / 抽取 / 缓存 / fallback）
-│   └── test_all.py       # 一键跑全部（410）
+│   ├── test_company_web.py # 33 个：联网查公司（头条/360 解析 / DDG / prompt / 抽取 / 缓存 / 失败不缓存 / fallback）
+│   └── test_all.py       # 一键跑全部（416）
 └── examples/
     ├── demo.py           # 演示（离线 / --real）
     └── eval_retrieval.py # 出评估报告（消融表 + 路由收益）
@@ -769,7 +780,7 @@ names = register_mcp_tools(registry, client)
 
 ## 测试覆盖什么
 
-**410 个测试，全部离线**，重点在**编排与检索逻辑**而不是模型质量：
+**416 个测试，全部离线**，重点在**编排与检索逻辑**而不是模型质量：
 
 | 组 | 覆盖 |
 | --- | --- |
@@ -791,7 +802,7 @@ names = register_mcp_tools(registry, client)
 
 ```bash
 python tests/test_all.py
-# 总计通过 410 / 410
+# 总计通过 416 / 416
 ```
 
 ---
@@ -832,8 +843,9 @@ python tests/test_all.py
 | **v1.2.0** | ★★ **并发改造**：`Platform.ask` 全局锁 → **每用户一把锁**（LLM 调用不再串行）+ listen backlog 5→64 · **15 人同时提问实测 15/15 成功 · 墙钟 16.3s · 并发度 12.0** · `bench_concurrency.py` + `test_concurrency.py` 8 条 · **342 → 350 个测试** | ✅ |
 | **v1.3.0** | ★★ **客户公司查询 `company_lookup`**（demo · 10 家中国公司）：`company.py` + 前端「客户公司」输入框/下拉 + 公司档案卡 + 注入 prompt + 工具挂专家 · **350 → 383 个测试** | ✅ |
 | **v1.4.0** | ★★ **联网查公司**：`company_web.py` —— 今日头条搜索 → 抓公开页面 → LLM 抽成档案（**不再固定 10 家名单**）· 实测「耐克」34.4s 查全 · 公司卡加参考链接 · **383 → 410 个测试** | ✅ |
+| **v1.5.0** | ★★ **多源联网**：+360 搜索（带 cookie）+ **百度百科开放卡片** + 维基摘要；**失败不缓存**（修阿迪达斯查不到的根因）· 实测「阿迪达斯」36.4s 查全 · **410 → 416 个测试** | ✅ |
 
-**当前版本：v1.4.0 ｜ ★ 410 个离线测试 ｜ ★ 9 个演示脚本 ｜ ★ 智能销售 Agent（售前 / 售中 / 售后）**
+**当前版本：v1.5.0 ｜ ★ 416 个离线测试 ｜ ★ 9 个演示脚本 ｜ ★ 智能销售 Agent（售前 / 售中 / 售后）**
 
 **★ 9 个脚本各自测什么：**
 

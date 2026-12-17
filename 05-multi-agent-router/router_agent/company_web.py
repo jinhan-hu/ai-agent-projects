@@ -15,8 +15,10 @@
 from __future__ import annotations
 
 import html
+import http.cookiejar
 import json
 import re
+import time
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
@@ -25,6 +27,7 @@ from .llm import extract_json
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+WIKI_UA = "YunketongDemo/1.0 (company-lookup demo; contact: admin@example.com) python-urllib"
 
 #: 已知反爬 / 不抓的站（抓了也 403/419 → 直接用摘要）
 SKIP_HOSTS = (
@@ -49,9 +52,9 @@ def _clean(s: str | None) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
-def _http_get(url: str, timeout: int = 20, max_bytes: int = 350_000) -> str:
+def _http_get(url: str, timeout: int = 20, max_bytes: int = 350_000, ua: str = UA) -> str:
     req = urllib.request.Request(url, headers={
-        "User-Agent": UA,
+        "User-Agent": ua,
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
     })
@@ -137,6 +140,93 @@ def parse_ddg(html_text: str) -> list[SearchResult]:
     return out
 
 
+def parse_360(html_text: str) -> list[SearchResult]:
+    """解析 360 搜索（so.com）的结果：li.res-list → h3.res-title > a + 摘要文本。"""
+    out: list[SearchResult] = []
+    seen: set[str] = set()
+    for b in html_text.split('<li class="res-list"')[1:]:
+        m = re.search(r'<h3[^>]*class="res-title"[^>]*>\s*<a[^>]*href="([^"]+)"[^>]*>(.*?)</a>', b, re.S)
+        if not m:
+            continue
+        url = html.unescape(m.group(1))
+        title = _clean(m.group(2))
+        if not title or url in seen:
+            continue
+        seen.add(url)
+        rest = b[m.end(): m.end() + 2600]
+        snippet = _clean(re.sub(r"<script.*?</script>", " ", rest, flags=re.S))[:280]
+        out.append(SearchResult(title=title, url=url, snippet=snippet,
+                                host=urllib.parse.urlparse(url).netloc.lower()))
+        if len(out) >= 8:
+            break
+    return out
+
+
+def search_360(query: str, timeout: int = 20) -> list[SearchResult]:
+    """360 搜索（需要带 cookie：先访问 so.com 拿 cookie，再搜）。"""
+    cj = http.cookiejar.CookieJar()
+    op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+    h = {"User-Agent": UA, "Accept-Language": "zh-CN,zh;q=0.9"}
+    try:
+        op.open(urllib.request.Request("https://www.so.com/", headers=h), timeout=timeout).read(1)
+    except Exception:  # noqa: BLE001
+        pass
+    req = urllib.request.Request("https://www.so.com/s?q=" + urllib.parse.quote(query), headers=h)
+    with op.open(req, timeout=timeout) as r:
+        raw = r.read(800_000).decode("utf-8", "ignore")
+    return parse_360(raw)
+
+
+def baike_card(name: str, timeout: int = 12) -> str:
+    """百度百科开放卡片（结构化基础信息；免验证码的官方 API）。"""
+    try:
+        u = ("https://baike.baidu.com/api/openapi/BaikeLemmaCardApi?scope=103&format=json"
+             "&appid=379020&bk_key=" + urllib.parse.quote(name) + "&bk_length=600")
+        raw = _http_get(u, timeout=timeout, max_bytes=300_000)
+        j = json.loads(raw)
+        if not (j.get("title") or j.get("key")):
+            return ""
+        parts = []
+        if j.get("title"):
+            parts.append(f"百度百科词条：{j['title']}")
+        if j.get("desc"):
+            parts.append(f"描述：{j['desc']}")
+        for c in (j.get("card") or [])[:16]:
+            nm = (c.get("name") or "").strip()
+            val = c.get("value") or []
+            if isinstance(val, list):
+                val = " ".join(str(x) for x in val)
+            val = _clean(str(val))
+            if nm and val:
+                parts.append(f"{nm}：{val[:120]}")
+        if j.get("abstract"):
+            parts.append("摘要：" + _clean(str(j["abstract"]))[:400])
+        return "【百度百科卡片】" + "；".join(parts)
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def wiki_summary(name: str, timeout: int = 12) -> str:
+    """中文维基百科摘要（合规 UA）。"""
+    try:
+        u = ("https://zh.wikipedia.org/w/api.php?action=query&list=search&srlimit=3&format=json"
+             "&srsearch=" + urllib.parse.quote(name))
+        j = json.loads(_http_get(u, timeout=timeout, max_bytes=200_000, ua=WIKI_UA))
+        hits = (j.get("query") or {}).get("search") or []
+        if not hits:
+            return ""
+        title = hits[0]["title"]
+        s = _http_get("https://zh.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(title),
+                      timeout=timeout, max_bytes=200_000, ua=WIKI_UA)
+        sj = json.loads(s)
+        ex = sj.get("extract") or ""
+        if not ex:
+            return ""
+        return f"【维基百科（{sj.get('displaytitle') or title}）】{_clean(ex)[:600]}"
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def strip_html(text: str) -> str:
     """HTML → 可见文本（去 script/style/标签）。"""
     t = re.sub(r"<script[^>]*>.*?</script>", " ", text, flags=re.S | re.I)
@@ -214,20 +304,62 @@ class WebCompanyResearcher:
         self._cache: dict[str, dict | None] = {}
 
     def _default_search(self, query: str) -> tuple[list[SearchResult], str]:
+        """头条 → (不足 3 条则) 360 → (仍不足则) DDG；再补 百度百科卡片 + 维基摘要。"""
+        results: list[SearchResult] = []
+        kg_parts: list[str] = []
+        base = (query.split() or [query])[0]
+
+        # 1) 今日头条搜索
         try:
             t = _http_get("https://so.toutiao.com/search?keyword=" + urllib.parse.quote(query),
                           timeout=self.timeout, max_bytes=2_500_000)   # 头条整页 ~1.9MB，不能截断
             res, kg = parse_toutiao(t)
-            if res:
-                return res, kg
+            results.extend(res)
+            if kg:
+                kg_parts.append(kg)
         except Exception:  # noqa: BLE001
             pass
-        try:  # 备选：DuckDuckGo HTML（可能被限流）
-            t = _http_get("https://html.duckduckgo.com/html/?q=" + urllib.parse.quote(query),
-                          timeout=self.timeout)
-            return parse_ddg(t), ""
+
+        # 2) 360 搜索（头条被限流 / 结果不足时）
+        if len(results) < 3:
+            try:
+                results.extend(search_360(query))
+            except Exception:  # noqa: BLE001
+                pass
+
+        # 3) DuckDuckGo HTML 兜底
+        if len(results) < 3:
+            try:
+                t = _http_get("https://html.duckduckgo.com/html/?q=" + urllib.parse.quote(query),
+                              timeout=self.timeout)
+                results.extend(parse_ddg(t))
+            except Exception:  # noqa: BLE001
+                pass
+
+        # 4) 百度百科开放卡片 + 维基摘要（结构化事实，多一层保险）
+        try:
+            b = baike_card(base)
+            if b:
+                kg_parts.append(b)
         except Exception:  # noqa: BLE001
-            return [], ""
+            pass
+        try:
+            w = wiki_summary(base)
+            if w:
+                kg_parts.append(w)
+        except Exception:  # noqa: BLE001
+            pass
+
+        # 去重
+        seen: set[str] = set()
+        out: list[SearchResult] = []
+        for r in results:
+            key = r.url or r.title
+            if not key or key in seen:
+                continue
+            seen.add(key)
+            out.append(r)
+        return out, "\n".join(kg_parts)
 
     def _default_fetch(self, url: str) -> str:
         return _http_get(url, timeout=12, max_bytes=220_000)
@@ -263,8 +395,7 @@ class WebCompanyResearcher:
 
         results, kg = self.search(q)
         if not results and not kg:
-            self._cache[k] = None
-            return None
+            return None      # ★ 失败不缓存 —— 下次重试还能再查
         pages = self._pick_pages(results)
 
         prof = None
@@ -308,7 +439,8 @@ class WebCompanyResearcher:
         if prof is None and not llm_said_not_found:
             prof = fallback_profile(q, results, kg)
 
-        self._cache[k] = prof
+        if prof is not None:   # ★ 只缓存成功结果；None 不缓存
+            self._cache[k] = prof
         return prof
 
 

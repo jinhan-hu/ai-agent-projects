@@ -18,11 +18,14 @@ from router_agent.company_web import (  # noqa: E402
     EXTRACT_SYSTEM,
     SearchResult,
     WebCompanyResearcher,
+    baike_card,
     build_extract_prompt,
     fallback_profile,
     parse_ddg,
+    parse_360,
     parse_toutiao,
     strip_html,
+    wiki_summary,
 )
 
 PASS = 0
@@ -97,6 +100,20 @@ def main() -> int:
     check("DDG 解析出 1 条", len(dr) == 1)
     check("DDG uddg → 真实 URL", dr[0].url == "https://example.com/a", dr[0].url)
 
+    # 360 搜索解析（备援源）
+    html360 = ('<ul class="result"><li class="res-list" data-pos="1"><h3 class="res-title">'
+               '<a href="https://baike.so.com/doc/5348669-7115584.html" target="_blank">'
+               '<em>阿迪达斯公司</em>_360百科</a></h3><div class="res-rich">'
+               '阿迪达斯（adidas），德国运动用品制造商。</div></li>'
+               '<li class="res-list"><h3 class="res-title"><a href="https://example.com/b">第二条</a></h3>'
+               '<p>摘要二</p></li></ul>')
+    r360 = parse_360(html360)
+    check("360 解析出 2 条", len(r360) == 2, str(len(r360)))
+    check("360 标题去 em 标签", r360[0].title == "阿迪达斯公司_360百科", r360[0].title)
+    check("360 host / 摘要", r360[0].host == "baike.so.com" and "德国运动用品" in r360[0].snippet,
+          r360[0].snippet[:60])
+    check("百度百科卡片 / 维基摘要是可调用函数", callable(baike_card) and callable(wiki_summary))
+
     # ── 3. prompt 拼装 ──
     print("\n[3] build_extract_prompt")
     prompt = build_extract_prompt("耐克", res, kg, [("https://about.nike.com/", "Nike 是一家体育用品公司")])
@@ -154,6 +171,20 @@ def main() -> int:
     # 没结果 → None
     wr4 = WebCompanyResearcher(llm=llm, search_fn=lambda q: ([], ""), fetch_fn=fetch_fn)
     check("搜不到任何结果 → None", wr4.lookup("不存在的公司xyz") is None)
+
+    # 失败不缓存：第一次空结果 → None；第二次（重查）成功
+    calls = {"n": 0}
+
+    def flaky_search(q):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return [], ""
+        return ([SearchResult("Nike 官网", "https://about.nike.com/", "Nike 体育用品公司", "about.nike.com")], kg)
+
+    wr5 = WebCompanyResearcher(llm=llm, search_fn=flaky_search, fetch_fn=fetch_fn)
+    check("第一次搜不到 → None", wr5.lookup("阿迪达斯") is None)
+    p5 = wr5.lookup("阿迪达斯")
+    check("★ 失败不缓存：第二次重查成功", p5 is not None and calls["n"] == 2, str(calls))
 
     # ── 5. format_company 兼容 dict ──
     print("\n[5] format_company(dict)")
