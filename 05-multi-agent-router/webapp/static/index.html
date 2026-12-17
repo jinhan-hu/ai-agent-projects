@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
@@ -13,43 +13,59 @@
 
   <!-- ═════════ 登录 ═════════ -->
   <section id="login-view" class="login-view">
-    <div class="login-card">
-      <div class="brand-row">
-        <div class="logo">◈</div>
-        <div>
-          <div class="brand-name">智能销售 Agent</div>
-          <div class="brand-sub">MULTI-AGENT ROUTER · 开源复刻版</div>
+    <div class="login-shell">
+      <div class="login-hero">
+        <div class="brand-row">
+          <div class="logo">◈</div>
+          <div>
+            <div class="brand-name">智能销售 Agent</div>
+            <div class="brand-sub">MULTI-AGENT ROUTER · 开源复刻版</div>
+          </div>
         </div>
+
+        <div class="hero-kicker"><span class="hero-dot"></span>DAYBREAK · NEON ENGINE / 05</div>
+        <h1>把对的客户，<br /><span class="grad-text">交给对的专家。</span></h1>
+        <p class="lead">售前 → 售中 → 售后<br />路由 → 专家 → 独立校验 → 记忆</p>
+
+        <div class="hero-tags">
+          <span class="hero-tag"><i class="dot dot-blue"></i>售前咨询</span>
+          <span class="hero-tag"><i class="dot dot-cyan"></i>售中推进</span>
+          <span class="hero-tag"><i class="dot dot-rose"></i>售后支持</span>
+          <span class="hero-tag"><i class="dot dot-amber"></i>通用兜底</span>
+        </div>
+
+        <div class="hero-meta">多用户隔离 · 共享知识库 · 成功案例四道闸 · 零依赖</div>
       </div>
 
-      <h1>把对的客户，<br /><span class="grad-text">交给对的专家。</span></h1>
-      <p class="lead">售前 → 售中 → 售后 · 路由 → 专家 → 独立校验 → 记忆<br />多用户隔离 · 共享知识库 · 成功案例四道闸</p>
+      <div class="login-card">
+        <div class="card-eyebrow"><span>ACCESS // 接入</span><i class="eyebrow-line"></i><span class="eyebrow-ch">01</span></div>
 
-      <div class="auth-tabs" role="tablist">
-        <button type="button" class="auth-tab active" data-mode="login">登录</button>
-        <button type="button" class="auth-tab" data-mode="register">注册</button>
+        <div class="auth-tabs" role="tablist">
+          <button type="button" class="auth-tab active" data-mode="login">登录</button>
+          <button type="button" class="auth-tab" data-mode="register">注册</button>
+        </div>
+
+        <form id="auth-form" autocomplete="off">
+          <label class="field">
+            <span>用户名</span>
+            <input id="username" name="username" placeholder="如 zhang" autocomplete="username" />
+          </label>
+          <label class="field" id="display-field" hidden>
+            <span>显示名（可选）</span>
+            <input id="display-name" name="display_name" placeholder="如 张销售" />
+          </label>
+          <label class="field">
+            <span>密码</span>
+            <input id="password" name="password" type="password" placeholder="至少 6 位" autocomplete="current-password" />
+          </label>
+          <div class="form-error" id="auth-error" hidden></div>
+          <button class="btn-primary btn-wide" id="auth-submit" type="submit">登录 →</button>
+        </form>
+
+        <div class="demo-hint">演示账号：<code>demo</code> / <code>demo1234</code></div>
       </div>
-
-      <form id="auth-form" autocomplete="off">
-        <label class="field">
-          <span>用户名</span>
-          <input id="username" name="username" placeholder="如 zhang" autocomplete="username" />
-        </label>
-        <label class="field" id="display-field" hidden>
-          <span>显示名（可选）</span>
-          <input id="display-name" name="display_name" placeholder="如 张销售" />
-        </label>
-        <label class="field">
-          <span>密码</span>
-          <input id="password" name="password" type="password" placeholder="至少 6 位" autocomplete="current-password" />
-        </label>
-        <div class="form-error" id="auth-error" hidden></div>
-        <button class="btn-primary btn-wide" id="auth-submit" type="submit">登录 →</button>
-      </form>
-
-      <div class="demo-hint">演示账号：<code>demo</code> / <code>demo1234</code></div>
     </div>
-    <footer class="login-foot">v1.0.0 · 杭州「智能销售 Agent」开源复刻版 · stdlib HTTP + vanilla JS · zero dependency</footer>
+    <footer class="login-foot">v1.0.1 · 杭州「智能销售 Agent」开源复刻版 · stdlib HTTP + vanilla JS · zero dependency</footer>
   </section>
 
   <!-- ═════════ 主界面 ═════════ -->
@@ -226,3 +242,4 @@
   <script src="/static/app.js"></script>
 </body>
 </html>
+

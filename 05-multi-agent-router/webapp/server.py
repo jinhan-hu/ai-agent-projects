@@ -1,4 +1,4 @@
-"""05 多用户平台 —— 零依赖 Web 服务（标准库 http.server + 原生前端）。
+﻿"""05 多用户平台 —— 零依赖 Web 服务（标准库 http.server + 原生前端）。
 
     python webapp/server.py                 # 离线 RuleLLM（无需 API Key）
     python webapp/server.py --real           # 真模型（DASHSCOPE_API_KEY / 通义千问）
@@ -31,7 +31,7 @@ from router_agent.sales import SALES_ROUTE_LABELS  # noqa: E402
 from webapp.platform import Platform, PlatformError  # noqa: E402
 from webapp.rule_llm import RuleLLM  # noqa: E402
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 STATIC = _HERE / "static"
 COOKIE = "router_session"
 COOKIE_MAX_AGE = 24 * 3600
@@ -307,3 +307,4 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
