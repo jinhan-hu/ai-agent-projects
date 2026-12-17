@@ -29,6 +29,8 @@ class Ticket:
     ticket_id: str
     text: str
     customer: str = ""
+    company: str = ""            # 客户公司名（原始输入）
+    company_profile: str = ""    # 公司档案文本（查好后注入 prompt 用）
 
     def to_dict(self) -> dict:
         return asdict(self)

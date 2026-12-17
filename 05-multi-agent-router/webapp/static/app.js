@@ -151,6 +151,7 @@ function enterApp(user) {
     $('#user-role').textContent = user.role || 'sales';
     const startView = new URLSearchParams(location.search).get('view') === 'cases' ? 'cases' : 'chat';
     setView(startView);
+    loadCompanies();
     loadTickets().then(() => {
       if (startView === 'cases') return;
       if (state.tickets.length) {
@@ -200,6 +201,7 @@ async function selectTicket(id) {
     const r = await api('/api/tickets/' + encodeURIComponent(id));
     state.current = r.ticket;
     state.sessionId = r.ticket.session_id;
+    $('#company-input').value = r.ticket.company ? (r.ticket.company.short_name || r.ticket.company.name) : '';
     renderTicket();
     renderTicketList();
     updateComposerHint();
@@ -292,6 +294,34 @@ function formatAnswer(text) {
   return out.join('\n');
 }
 
+function loadCompanies() {
+  api('/api/companies').then((r) => {
+    const dl = $('#company-options');
+    if (!dl) return;
+    dl.innerHTML = (r.companies || []).map((c) =>
+      `<option value="${esc(c.short_name)}">${esc(c.industry)} · ${esc(c.city)}</option>`).join('');
+  }).catch(() => {});
+}
+
+function renderCompany(t) {
+  const card = $('#t-company');
+  if (!card) return;
+  const co = t.company;
+  if (!co) { card.hidden = true; return; }
+  card.hidden = false;
+  $('#t-co-name').textContent = co.name || '—';
+  $('#t-co-sub').textContent = `${co.short_name || ''} · ${co.industry || ''}`;
+  $('#t-co-tags').innerHTML = (co.tags || []).map((x) => `<span class="co-tag">${esc(x)}</span>`).join('');
+  $('#t-co-type').textContent = co.company_type || '—';
+  $('#t-co-emp').textContent = co.employees_label || '—';
+  $('#t-co-addr').textContent = co.address || co.city || '—';
+  $('#t-co-founded').textContent = co.founded || '—';
+  $('#t-co-capital').textContent = co.reg_capital || '—';
+  $('#t-co-legal').textContent = co.legal_rep || '—';
+  $('#t-co-summary').textContent = co.summary || '';
+  $('#t-co-src').textContent = '来源：' + (co.source || '演示数据');
+}
+
 function renderTicket() {
   const t = state.current;
   if (!t) return;
@@ -300,6 +330,7 @@ function renderTicket() {
   $('#t-meta-customer').textContent = t.customer ? ('客户 · ' + t.customer) : '未指定客户';
   $('#t-meta-id').textContent = '#' + t.ticket_id;
   $('#t-text').textContent = t.text;
+  renderCompany(t);
 
   const route = t.route || '';
   $('#t-banner').dataset.route = route;
@@ -314,6 +345,7 @@ function renderTicket() {
   const badges = [];
   if (t.need_clarify) badges.push('<span class="pill pill-amber">需澄清</span>');
   if (t.asked_user && t.asked_user.length) badges.push('<span class="pill pill-violet">模型主动提问</span>');
+  if (t.company_note) badges.push(`<span class="pill pill-amber">${esc(t.company_note)}</span>`);
   $('#t-badges').innerHTML = badges.join('');
 
   // ── Bento 数字 ──
@@ -402,6 +434,7 @@ function newTicket() {
   $('#insp-empty').hidden = false;
   $('#ask-input').value = '';
   $('#customer-input').value = '';
+  $('#company-input').value = '';
   renderTicketList();
   updateComposerHint();
   $('#ask-input').focus();
@@ -415,6 +448,7 @@ async function submitAsk(e) {
   const text = input.value.trim();
   if (!text) { toast('先写点内容'); return; }
   const customer = $('#customer-input').value.trim();
+  const company = $('#company-input').value.trim();
 
   // 立即进入 ticket 视图的 loading 态
   if (state.current) {
@@ -434,7 +468,7 @@ async function submitAsk(e) {
   btn.disabled = true;
   input.disabled = true;
   try {
-    const payload = { text, customer };
+    const payload = { text, customer, company };
     if (state.sessionId) payload.session_id = state.sessionId;
     const r = await api('/api/ask', { method: 'POST', body: JSON.stringify(payload) });
     state.current = r.ticket;

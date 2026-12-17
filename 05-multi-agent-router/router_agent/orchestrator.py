@@ -50,6 +50,7 @@ class RouterOrchestrator:
         experts: dict[str, type[ExpertBase]] | None = None,
         router_system: str | None = None,
         route_labels: dict[str, str] | None = None,
+        extra_tools: list | None = None,
     ) -> None:
         self.llm = llm
         self.kb = kb
@@ -61,6 +62,11 @@ class RouterOrchestrator:
         self.experts: dict[str, ExpertBase] = {
             route: cls(kb) for route, cls in (experts or EXPERTS).items()
         }
+        # ★ 场景附加工具（如 company_lookup）挂给所有非兜底专家
+        self.extra_tools = list(extra_tools or [])
+        for _route, _expert in self.experts.items():
+            if _route != "fallback":
+                _expert.extra_tools = list(self.extra_tools)
         self.graph = self._build()
 
     # ---------- 构图 ----------
@@ -96,6 +102,8 @@ class RouterOrchestrator:
         profile = self.memory.profile_context(state.ticket.customer)
         history = self.memory.session_history(state.ticket.ticket_id)
         parts = []
+        if getattr(state.ticket, "company_profile", ""):
+            parts.append(state.ticket.company_profile)   # ★ 客户公司档案（查好后注入）
         if profile:
             parts.append(profile)
         return {
@@ -163,12 +171,24 @@ class RouterOrchestrator:
             return {"memory_written": False, "error": f"记忆写入失败：{exc}"}
 
     # ---------- 执行 ----------
-    def handle(self, text: str, customer: str = "", session_id: str = "") -> TicketState:
-        """处理一张工单。session_id 相同即视为同一会话（多轮）。"""
+    def handle(
+        self,
+        text: str,
+        customer: str = "",
+        session_id: str = "",
+        company: str = "",
+        company_profile: str = "",
+    ) -> TicketState:
+        """处理一张工单。session_id 相同即视为同一会话（多轮）。
+
+        company / company_profile：可选 —— 客户公司名 + 查好的公司档案文本（由平台层预查询）。
+        """
         ticket = Ticket(
             ticket_id=session_id or f"t-{uuid.uuid4().hex[:8]}",
             text=text,
             customer=customer,
+            company=company,
+            company_profile=company_profile,
         )
         state = TicketState(ticket=ticket)
         return self.graph.run(state, max_steps=self.config.max_steps)

@@ -34,6 +34,7 @@ from router_agent.sales import (
     SalesOrchestrator,
     default_sales_kb,
 )
+from router_agent.company import MockCompanyProvider, format_company
 
 
 def _now_iso() -> str:
@@ -52,10 +53,11 @@ class PlatformError(Exception):
 class Platform:
     """多用户平台：账户 / 每用户记忆 / 工单 / 共享案例库。"""
 
-    def __init__(self, llm: Any, kb=None) -> None:
+    def __init__(self, llm: Any, kb=None, company_provider=None) -> None:
         self.llm = llm
         # ★ 默认场景 = 智能销售（售前 / 售中 / 售后）—— 杭州实习项目的公开复刻
         self.kb = kb if kb is not None else default_sales_kb()
+        self.companies = company_provider or MockCompanyProvider()
         self.users = UserStore()
         self.cases = CaseStore()
         self._lock = threading.RLock()
@@ -106,7 +108,14 @@ class Platform:
                 lk = self._user_locks[user_id] = threading.RLock()
             return lk
 
-    def ask(self, token: str, text: str, customer: str = "", session_id: str | None = None) -> dict:
+    def ask(
+        self,
+        token: str,
+        text: str,
+        customer: str = "",
+        session_id: str | None = None,
+        company: str = "",
+    ) -> dict:
         """处理一张工单 → 返回完整结果（路由 / 回答 / 引用 / 校验 / trace）。"""
         sess = self._require_session(token)
         text = (text or "").strip()
@@ -114,6 +123,15 @@ class Platform:
             raise PlatformError("工单内容不能为空")
         if len(text) > 4000:
             raise PlatformError("工单太长（最多 4000 字）")
+
+        # ★ 客户公司档案（demo：本地 10 家中国公司 · 公开资料整理）
+        company = (company or "").strip()
+        co = self.companies.lookup(company) if company else None
+        company_dict = co.to_dict() if co else None
+        company_profile = format_company(co) if co else ""
+        company_note = ""
+        if company and co is None:
+            company_note = f"未找到「{company}」的公司档案（演示库 10 家）"
 
         uid = sess.user_id
         # ★ v1.2 并发改造：慢的 LLM 调用不再占全局锁 —— 只锁「这个用户」。
@@ -124,10 +142,17 @@ class Platform:
                 if mem is None:
                     mem = Memory()
                     self._memories[uid] = mem
-            orch = SalesOrchestrator(self.llm, self.kb, memory=mem)
+            orch = SalesOrchestrator(self.llm, self.kb, memory=mem,
+                                     company_provider=self.companies)
             sid = (session_id or "").strip() or ("s-" + uuid.uuid4().hex[:10])
             try:
-                state = orch.handle(text, customer=(customer or "").strip(), session_id=sid)
+                state = orch.handle(
+                    text,
+                    customer=(customer or "").strip(),
+                    session_id=sid,
+                    company=company,
+                    company_profile=company_profile,
+                )
             except Exception as exc:  # noqa: BLE001
                 raise PlatformError(f"处理失败：{type(exc).__name__}: {exc}", "internal", 500) from exc
 
@@ -138,6 +163,8 @@ class Platform:
                 "created_at": _now_iso(),
                 "text": text,
                 "customer": (customer or "").strip(),
+                "company": company_dict,
+                "company_note": company_note,
                 "route": state.route,
                 "route_label": SALES_ROUTE_LABELS.get(state.route, state.route),
                 "route_confidence": round(float(state.route_confidence), 3),
@@ -157,6 +184,15 @@ class Platform:
                 self._tickets.setdefault(uid, []).insert(0, rec)
                 self._by_id[rec["ticket_id"]] = rec
             return rec
+
+    def list_companies(self, token: str) -> list[dict]:
+        """演示公司库（给前端「客户公司」下拉提示）。"""
+        self._require_session(token)
+        return [
+            {"name": c.name, "short_name": c.short_name, "industry": c.industry,
+             "city": c.city, "company_type": c.company_type}
+            for c in self.companies.all()
+        ]
 
     def list_tickets(self, token: str, limit: int = 100) -> list[dict]:
         """当前用户的工单列表（简版，用于左侧列表）。"""

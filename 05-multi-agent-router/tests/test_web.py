@@ -157,10 +157,28 @@ def main() -> int:
         check("兜底校验通过（有向用户提问）", t3.get("verified") is True, str(t3.get("verify_note")))
         check("route_label 是销售口径", t.get("route_label") == "售后支持", str(t.get("route_label")))
 
+        # ── 客户公司档案（company_lookup · demo 10 家中国公司）──
+        print("\n[3b] 客户公司档案")
+        code, r = a.post("/api/ask", {"text": "我们公司想了解你们的套餐", "customer": "客户A", "company": "宁德时代"})
+        tc = r.get("ticket", {})
+        co = tc.get("company") or {}
+        check("带 company → 返回公司档案", co.get("short_name") == "宁德时代", str(co)[:80])
+        check("档案含 规模/地址/性质", all(co.get(k) for k in ("employees_label", "address", "company_type")))
+        check("company_note 为空（查到）", tc.get("company_note") == "")
+        code, r = a.post("/api/ask", {"text": "你好", "company": "不存在的公司"})
+        tmiss = r.get("ticket", {})
+        check("查无此公司 → company=None + note",
+              tmiss.get("company") is None and "未找到" in tmiss.get("company_note", ""),
+              str(tmiss.get("company_note"))[:80])
+        code, cc = a.get("/api/companies")
+        check("GET /api/companies → 10 家", len(cc.get("companies", [])) == 10, str(len(cc.get("companies", []))))
+        code, cc2 = b.get("/api/companies")
+        check("B 也能看公司库（共享）", len(cc2.get("companies", [])) == 10)
+
         # ── 5. 多用户隔离 ──
         print("\n[4] 多用户隔离")
         code, lst = a.get("/api/tickets")
-        check("A 有 4 张工单", len(lst.get("tickets", [])) == 4, str(len(lst.get("tickets", []))))
+        check("A 有 6 张工单", len(lst.get("tickets", [])) == 6, str(len(lst.get("tickets", []))))
         code, lstb = b.get("/api/tickets")
         check("B 看不到 A 的工单", len(lstb.get("tickets", [])) == 0, str(len(lstb.get("tickets", []))))
         code, r = b.get("/api/tickets/" + tid)

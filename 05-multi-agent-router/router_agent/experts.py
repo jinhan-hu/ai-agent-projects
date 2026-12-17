@@ -1,4 +1,4 @@
-﻿"""四个专家 Agent。
+"""四个专家 Agent。
 
 两种执行模式（★ 这是本项目一个重要的兼容设计）：
 
@@ -38,6 +38,7 @@ class ExpertBase:
 
     def __init__(self, kb: KnowledgeBase) -> None:
         self.kb = kb
+        self.extra_tools: list = []      # ★ 场景附加工具（如 company_lookup）
 
     # ---------- 子类可覆盖 ----------
     def build_system(self, use_tools: bool = False) -> str:
@@ -45,6 +46,8 @@ class ExpertBase:
             "【工具使用】\n"
             "你可以调用 kb_search 检索产品资料。"
             "**在回答任何涉及产品功能、参数、报错、步骤的问题之前，必须先调用它**。\n"
+            "如果客户提到自己的公司名称 / 想了解客户公司背景，可调用 company_lookup 查公司公开档案，"
+            "再结合档案回答。\n"
             "如果缺少关键信息无法判断，可以调用 ask_user 向用户提问，"
             "但提问后仍要基于已有信息给出初步建议。\n"
             if use_tools
@@ -87,6 +90,8 @@ class ExpertBase:
         reg = ToolRegistry()
         reg.register(make_kb_search_tool(self.kb, default_route=self.config.route))
         reg.register(make_ask_user_tool())
+        for t in self.extra_tools:        # ★ 附加工具（company_lookup …）
+            reg.register(t)
         return reg
 
     # ---------- 主流程 ----------
@@ -244,4 +249,3 @@ def _extract_next_steps(answer: str) -> list[str]:
         if m:
             steps.append(m.group(1)[:100])
     return steps[:5]
-

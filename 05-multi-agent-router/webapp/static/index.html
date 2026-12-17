@@ -81,7 +81,7 @@
         <div class="demo-hint">演示账号：<code>demo</code> / <code>demo1234</code></div>
       </div>
     </div>
-    <footer class="login-foot">v1.2.0 · 杭州「智能销售 Agent」开源复刻版 · stdlib HTTP + vanilla JS · zero dependency</footer>
+    <footer class="login-foot">v1.3.0 · 杭州「智能销售 Agent」开源复刻版 · stdlib HTTP + vanilla JS · zero dependency</footer>
   </section>
 
   <!-- ═════════ 主界面 ═════════ -->
@@ -146,6 +146,28 @@
           </div>
 
             <div id="t-result" class="result-wrap">
+              <div class="company-card" id="t-company" hidden>
+                <div class="company-head">
+                  <div class="company-badge">◈</div>
+                  <div class="company-id">
+                    <div class="company-k">客户公司档案 · COMPANY PROFILE</div>
+                    <div class="company-name" id="t-co-name">—</div>
+                    <div class="company-sub" id="t-co-sub">—</div>
+                  </div>
+                  <div class="company-tags" id="t-co-tags"></div>
+                </div>
+                <div class="company-grid">
+                  <div class="company-fact"><span>公司性质</span><b id="t-co-type">—</b></div>
+                  <div class="company-fact"><span>员工规模</span><b id="t-co-emp">—</b></div>
+                  <div class="company-fact"><span>所在地</span><b id="t-co-addr">—</b></div>
+                  <div class="company-fact"><span>成立时间</span><b id="t-co-founded">—</b></div>
+                  <div class="company-fact"><span>注册资本</span><b id="t-co-capital">—</b></div>
+                  <div class="company-fact"><span>法定代表人</span><b id="t-co-legal">—</b></div>
+                </div>
+                <div class="company-summary" id="t-co-summary"></div>
+                <div class="company-src" id="t-co-src"></div>
+              </div>
+
               <div class="bento" id="t-bento">
                 <div class="bento-tile bento-route" id="t-banner" data-route="">
                   <div class="bento-top">
@@ -209,10 +231,12 @@
             <textarea id="ask-input" rows="2" placeholder="描述客户的话，例如：客户嫌报价太高，能打几折？（Ctrl/⌘ + Enter 发送）"></textarea>
             <button class="btn-primary send-btn" id="send-btn" type="submit">发送</button>
           </div>
-          <div class="composer-foot">
-            <input id="customer-input" placeholder="客户名（可选）" />
-            <span class="composer-hint" id="composer-hint">新会话</span>
-          </div>
+            <div class="composer-foot">
+              <input id="customer-input" placeholder="客户名（可选）" />
+              <input id="company-input" list="company-options" placeholder="客户公司（可选，如 宁德时代）" autocomplete="off" />
+              <datalist id="company-options"></datalist>
+              <span class="composer-hint" id="composer-hint">新会话</span>
+            </div>
         </form>
       </section>
 

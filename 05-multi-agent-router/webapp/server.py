@@ -31,13 +31,13 @@ from router_agent.sales import SALES_ROUTE_LABELS  # noqa: E402
 from webapp.platform import Platform, PlatformError  # noqa: E402
 from webapp.rule_llm import RuleLLM  # noqa: E402
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 STATIC = _HERE / "static"
 COOKIE = "router_session"
 COOKIE_MAX_AGE = 24 * 3600
 
 EXAMPLES = [
-    {"route": "presale", "text": "你们的套餐怎么收费？"},
+    {"route": "presale", "text": "我们是宁德时代，想了解你们的套餐"},
     {"route": "insale", "text": "客户嫌报价太高，能打几折？"},
     {"route": "aftersale", "text": "系统登录不上，一直转圈"},
     {"route": "fallback", "text": "你好，想了解一下"},
@@ -153,6 +153,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/tickets":
             self._json(200, {"tickets": self.platform.list_tickets(token)})
             return
+        if path == "/api/companies":
+            self._json(200, {"companies": self.platform.list_companies(token)})
+            return
         if path.startswith("/api/tickets/"):
             tid = path[len("/api/tickets/"):]
             self._json(200, {"ticket": self.platform.get_ticket(token, tid)})
@@ -205,7 +208,8 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/ask":
             rec = self.platform.ask(
-                token, data.get("text", ""), data.get("customer", ""), data.get("session_id")
+                token, data.get("text", ""), data.get("customer", ""), data.get("session_id"),
+                data.get("company", ""),
             )
             self._json(200, {"ticket": rec})
             return
@@ -318,5 +322,4 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
-
 

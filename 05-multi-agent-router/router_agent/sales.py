@@ -21,6 +21,7 @@ from .experts import ExpertBase, ExpertConfig
 from .knowledge import Doc, KnowledgeBase
 from .orchestrator import RouterOrchestrator
 from .tools import make_ask_user_tool, ToolRegistry
+from .company import MockCompanyProvider, make_company_lookup_tool
 
 # ──────────────────────────────────────────────────────────────────────
 #  路由表
@@ -235,7 +236,15 @@ SALES_EXPERTS = {
 class SalesOrchestrator(RouterOrchestrator):
     """智能销售场景的编排器 —— 同一套图引擎，换路由表 / 专家 / 知识库。"""
 
-    def __init__(self, llm, kb: KnowledgeBase | None = None, memory=None, config=None) -> None:
+    def __init__(
+        self,
+        llm,
+        kb: KnowledgeBase | None = None,
+        memory=None,
+        config=None,
+        company_provider: MockCompanyProvider | None = None,
+    ) -> None:
+        self.company_provider = company_provider or MockCompanyProvider()
         super().__init__(
             llm,
             kb if kb is not None else default_sales_kb(),
@@ -244,6 +253,7 @@ class SalesOrchestrator(RouterOrchestrator):
             experts=SALES_EXPERTS,
             router_system=SALES_SYSTEM,
             route_labels=SALES_ROUTE_LABELS,
+            extra_tools=[make_company_lookup_tool(self.company_provider)],
         )
 
 

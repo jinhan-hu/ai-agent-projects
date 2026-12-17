@@ -704,3 +704,43 @@ body { caret-color: var(--blue); }
 @media (prefers-reduced-motion: reduce) {
   #ticket-view .result-wrap { animation: none; }
 }
+
+/* ══════════════════════════════════════════════════════════════════
+   v1.3 · 客户公司档案（company_lookup 工具 + 前端公司输入框）
+   ══════════════════════════════════════════════════════════════════ */
+#company-input {
+  width: 230px; border-radius: 9px; border: 1.5px solid var(--line-2);
+  background: #fff; color: var(--ink); padding: 6px 10px; font-size: 12px; outline: none;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+#company-input:focus { border-color: var(--blue); box-shadow: 0 0 0 4px rgba(42, 92, 255, 0.16); }
+#company-input::placeholder { color: #647191; }
+
+.company-card {
+  border: 1.5px solid var(--ink); border-radius: 16px; padding: 13px 16px 12px;
+  background: linear-gradient(120deg, #f2f7ff, #ffffff 62%);
+  box-shadow: 0 10px 24px rgba(32, 54, 140, 0.08);
+}
+.company-head { display: flex; align-items: flex-start; gap: 12px; }
+.company-badge {
+  width: 40px; height: 40px; border-radius: 12px; flex: none;
+  display: grid; place-items: center; font-size: 18px; color: #fff;
+  background: var(--grad-neon); box-shadow: 0 6px 16px rgba(80, 70, 255, 0.3);
+}
+.company-k { font-family: var(--mono); font-size: 10px; letter-spacing: 1.4px; color: var(--muted); font-weight: 700; }
+.company-name { font-family: var(--display); font-size: 18px; font-weight: 800; letter-spacing: -0.2px; line-height: 1.35; }
+.company-sub { font-size: 12px; color: var(--muted); }
+.company-tags { margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.co-tag {
+  font-size: 11px; font-weight: 600; color: #0b4a9e; background: rgba(42, 92, 255, 0.08);
+  border: 1px solid rgba(42, 92, 255, 0.32); border-radius: 999px; padding: 2px 9px; white-space: nowrap;
+}
+.company-grid {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 16px; margin-top: 12px; padding-top: 11px; border-top: 1px dashed var(--line-2);
+}
+.company-fact span { display: block; font-family: var(--mono); font-size: 10px; letter-spacing: 1px; color: var(--faint); }
+.company-fact b { font-size: 13px; font-weight: 700; line-height: 1.5; }
+.company-summary { margin-top: 10px; font-size: 12.5px; color: var(--ink-2); line-height: 1.7; }
+.company-src { margin-top: 5px; font-family: var(--mono); font-size: 10.5px; color: var(--faint); }
+@media (max-width: 760px) { .company-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
