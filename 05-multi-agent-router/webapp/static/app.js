@@ -314,12 +314,20 @@ function renderCompany(t) {
   $('#t-co-tags').innerHTML = (co.tags || []).map((x) => `<span class="co-tag">${esc(x)}</span>`).join('');
   $('#t-co-type').textContent = co.company_type || '—';
   $('#t-co-emp').textContent = co.employees_label || '—';
-  $('#t-co-addr').textContent = co.address || co.city || '—';
+  $('#t-co-addr').textContent = [co.city, co.address].filter(Boolean).join(' · ') || '—';
   $('#t-co-founded').textContent = co.founded || '—';
   $('#t-co-capital').textContent = co.reg_capital || '—';
   $('#t-co-legal').textContent = co.legal_rep || '—';
   $('#t-co-summary').textContent = co.summary || '';
   $('#t-co-src').textContent = '来源：' + (co.source || '演示数据');
+  const links = co.sources || [];
+  $('#t-co-links').innerHTML = links.length
+    ? '参考链接：' + links.map((u) => {
+        let label = u;
+        try { const x = new URL(u); label = x.hostname + x.pathname.slice(0, 32); } catch (e) { /* keep */ }
+        return `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(label)}</a>`;
+      }).join(' · ')
+    : '';
 }
 
 function renderTicket() {

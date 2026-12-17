@@ -10,7 +10,7 @@
 
 ```bash
 python examples/demo.py          # 离线跑（MockLLM，不需要 API Key）
-python tests/test_all.py         # 全套 383 个测试，全部离线
+python tests/test_all.py         # 全套 410 个测试，全部离线
 ```
 
 ---
@@ -223,7 +223,7 @@ python examples/demo_tools.py
 # 检索评估：消融表 + 路由收益
 python examples/eval_retrieval.py
 
-# 全部测试（383 个，全离线）
+# 全部测试（410 个，全离线）
 python tests/test_all.py
 ```
 
@@ -489,44 +489,39 @@ python webapp/server.py --real --demo         # 真模型：通义千问（需 D
 
 ---
 
-## 客户公司查询：company_lookup（v1.3.0）
+## 客户公司查询：联网搜索 → 抓页 → LLM 抽取（v1.4.0）
 
-**场景：** 销售在「客户公司」输入框里填一个公司名（如 宁德时代）→ Agent 查它的公开档案 → **接下来的对话围绕这份档案展开**（规模 / 性质 / 地址 / 成立 / 注册资本 / 法定代表人）。
+**场景：** 销售在「客户公司」输入框里填**任意公司名**（耐克 / 宁德时代 / …）→ Agent 去**网上搜**公开资料 → 抓公开页面 → LLM 抽成结构化「公司档案」→ **后面的对话围绕这份档案展开**（性质 / 规模 / 地址 / 成立 / 注册资本 / 法定代表人）。
 
-**★ demo 版（0 成本 / 0 资质）：本地 10 家中国公司档案**（公开资料整理 · 演示数据，非实时工商信息）。
+**★ 不是固定名单、不是本地知识库 RAG** —— 数据不在本地库里，是**当场去网上查**的：
 
-| 公司 | 行业 | 公司性质 | 规模 |
-| --- | --- | --- | ---: |
-| 宁德时代新能源科技股份有限公司 | 新能源 / 动力电池 | 民营企业 · 创业板（300750） | 131,988 人 |
-| 比亚迪股份有限公司 | 汽车 / 新能源 | 民营企业 · A+H（002594 / 01211.HK） | 约 90 万人 |
-| 美的集团股份有限公司 | 家电 / 智能制造 | 民营企业 · A+H（000333 / 00300.HK） | 198,613 人 |
-| 杭州海康威视数字技术股份有限公司 | 智能物联 / 安防 | 国有控股 · A股（002415） | 59,689 人 |
-| 科大讯飞股份有限公司 | 人工智能 / 智能语音 | 民营企业 · A股（002230） | 16,818 人 |
-| 三一重工股份有限公司 | 工程机械 | 民营企业 · A股（600031） | 25,363 人 |
-| 农夫山泉股份有限公司 | 食品饮料 | 民营企业 · 港股（09633.HK） | 约 2 万人 |
-| 顺丰控股股份有限公司 | 物流 / 快递 | 民营企业 · A股（002352） | 约 17 万人 |
-| 永辉超市股份有限公司 | 连锁零售 / 超市 | 民营企业 · A股（601933） | 79,224 人 |
-| 内蒙古伊利实业集团股份有限公司 | 乳制品 | 民营企业 · A股（600887） | 63,414 人 |
+```
+公司名 → 今日头条搜索（so.toutiao.com，HTML 里解析出 ~10 条：标题/摘要/链接 + 公司卡片）
+       → 抓可访问的公开页面（官网 / m.baike.com / MBA智库…；被 403/419 反爬的站自动跳过）
+       → 把「搜索摘要 + 页面摘录」交给 LLM 抽成公司档案 JSON（带 sources 来源链接）
+       → ticket.company → 前端「客户公司档案」卡（含参考链接）
+```
 
-**★ 两条路都通（双保险）：**
+- `router_agent/company_web.py`：`WebCompanyResearcher`（搜索 / 抓页 / 抽取 / 缓存）
+- 搜索源：**今日头条搜索**（主，解析 `ala-data` JSON）；**DuckDuckGo HTML** 备援（被限流时自动空）
+- 页面抓取：跳过 百度百科 / 企查查 / 天眼查 / 爱企查 等反爬站（只给摘要）；官网 / m.baike.com / MBA智库 等可抓
+- LLM 抽取（qwen-plus）：`found / name / short_name / industry / company_type / city / address / founded / employees_label / reg_capital / legal_rep / status / website / tags / summary / sources`
+- 只读公开页、低频（每次 1 次搜索 + 最多 2 个页面）、不绕过验证码 / 登录
+- 查不到时如实给 `company_note`：**「已联网搜索，但没找到「xx」的公司信息」**
 
-1. **前端「客户公司」输入框**（带下拉提示 10 家）→ `POST /api/ask {text, customer, company}` →
-   后端 `MockCompanyProvider.lookup(company)` → `format_company()` 写进 `Ticket.company_profile` →
-   `memory_context` 注入专家 prompt（工具模式 / 固定模式都生效）→ 前端渲染「客户公司档案」卡。
-2. **`company_lookup` 工具** — 挂给 3 个销售专家（`ExpertBase.extra_tools`）→ 对话里提到公司名时，
-   模型可自己调 `company_lookup(query)` 查档案（工具描述里写明：演示数据；查不到要如实说）。
+**★ 实测（qwen-plus，2026-12-17）：**
 
-**实测（qwen-plus）3 条带公司对话全部 verified：**
-- 「我们是宁德时代，想了解你们的套餐」→ 回答引用「员工规模达 13.2 万人」「全球动力电池龙头」；tool_calls 2
-- 「我们永辉超市有 200 家门店，会员运营怎么用」→ 引用「连锁零售」「200 家门店」→ 给多门店权限隔离方案
-- 「系统登录不上」（公司=比亚迪）→「比亚迪作为大型制造企业，内网常启用严格防火墙…」
+| 输入 | 结果 |
+| --- | --- |
+| 公司 **「耐克」** + 「我们想了解一下你们的套餐」 | **34.4s** 全链路；搜到 8 条 + 公司卡 246 字 + 抓 2 页 → **耐克公司 · 体育用品 · 外资 · 1962 · 美国俄勒冈州比弗顿市 · 鲍尔曼大道一号 · 4 标签 · 3 条 source**；回答结合耐克「全球化 / 多渠道零售」匹配套餐；verified |
 
-**★ 数据来源：** 演示数据 = 公开资料整理（年报 / 工商公开信息 / 公开报道），**非实时工商信息** ——
-界面与 prompt 都带「演示数据」标注。真上线把 `MockCompanyProvider` 换成 天眼查 / 企查查 的 Provider 即可，上层不改。
+> 页面样子见 `docs/webui/company.png`（耐克 · 联网查到的档案卡 + 参考链接）。
 
-**API：** `GET /api/companies` → 10 家（下拉）；`POST /api/ask` 加 `company` 字段 → 返回 `ticket.company`（档案 dict）/ `ticket.company_note`（查无此司的提示）。
+**★ 另一条路：`company_lookup` 工具** —— 挂给 3 个销售专家（`ExpertBase.extra_tools`）；对话里提到公司名时，模型也可自己调 `company_lookup(query)`（同一个 `WebCompanyResearcher`，走缓存）。
 
-**测试：** `tests/test_company.py` 27 个（provider / 工具 / 工具循环确实调 company_lookup / 固定模式注入）；`test_web` +6 → 49。
+**★ 离线 / 测试用：** `--mock-company` 可切回 v1.3.0 的本地 `MockCompanyProvider`（10 家中国公司档案）—— 仅用于离线测试与兜底，**不是默认路径**。`tests/test_company.py`（27）+ `tests/test_company_web.py`（27，离线合成数据）覆盖。
+
+**API：** `POST /api/ask` 加 `company` → `ticket.company`（档案 dict，含 `sources`）/ `ticket.company_note`；`GET /api/companies` 在联网模式下返回空（没有固定名单）。
 
 ---
 
@@ -746,7 +741,8 @@ names = register_mcp_tools(registry, client)
 │   ├── memory.py         # 两级记忆
 │   ├── eval.py           # 检索评估：Recall@k / MRR / 跨类污染率
 │   ├── sales.py          # ★ v1.0.0 智能销售场景（售前/售中/售后 + 24 篇知识库）
-│   ├── company.py        # ★ v1.3.0 客户公司查询（company_lookup + MockCompanyProvider 10 家中国公司）
+│   ├── company.py        # ★ v1.3.0 客户公司查询工具 + Mock 10 家（离线测试 / --mock-company）
+│   ├── company_web.py    # ★ v1.4.0 联网查公司：今日头条搜索 → 抓页 → LLM 抽取
 │   └── orchestrator.py   # 组装图 + 校验（experts / router_system / route_labels 可传）
 ├── webapp/               # ★ v0.9.0 多用户平台前端（零依赖）
 │   ├── platform.py       # 平台层：账户 / 每用户 Memory / 工单 / 共享案例
@@ -762,7 +758,8 @@ names = register_mcp_tools(registry, client)
 │   ├── test_sales.py     # 25 个：智能销售场景（售前 / 售中 / 售后）
 │   ├── test_concurrency.py # 8 个：15 用户同时提问（慢 LLM）—— 并发度 + 隔离
 │   ├── test_company.py   # 27 个：客户公司查询（provider / 工具 / 工具循环 / 注入）
-│   └── test_all.py       # 一键跑全部（383）
+│   ├── test_company_web.py # 27 个：联网查公司（头条解析 / DDG / prompt / 抽取 / 缓存 / fallback）
+│   └── test_all.py       # 一键跑全部（410）
 └── examples/
     ├── demo.py           # 演示（离线 / --real）
     └── eval_retrieval.py # 出评估报告（消融表 + 路由收益）
@@ -772,7 +769,7 @@ names = register_mcp_tools(registry, client)
 
 ## 测试覆盖什么
 
-**383 个测试，全部离线**，重点在**编排与检索逻辑**而不是模型质量：
+**410 个测试，全部离线**，重点在**编排与检索逻辑**而不是模型质量：
 
 | 组 | 覆盖 |
 | --- | --- |
@@ -790,10 +787,11 @@ names = register_mcp_tools(registry, client)
 | **智能销售场景** | 4 类路由（售前/售中/售后/兜底）、24 篇销售知识库、检索不跨类、低置信度转兜底、销售口径 route_label、记忆 |
 | **并发（v1.2）** | 15 用户同时注册+提问+反馈；慢 LLM 0.3s → 墙钟 <5s、并发度 >3、隔离不被并发破坏 |
 | **客户公司（v1.3）** | 10 家中国公司 provider · 全称/简称/别名 · company_lookup 工具（工具循环真的调）· 公司档案注入 prompt · 查无此司 |
+| **联网查公司（v1.4）** | 头条搜索解析 · zlink 解真实 URL · strip_html · DDG 备援 · LLM 抽取 prompt · 缓存 · found=false · fallback |
 
 ```bash
 python tests/test_all.py
-# 总计通过 383 / 383
+# 总计通过 410 / 410
 ```
 
 ---
@@ -833,8 +831,9 @@ python tests/test_all.py
 | **v1.1.1** | ★ 登录/注册表单：**密码框 👁 显示/隐藏**（`aria-pressed` / `aria-label` 同步）· 注册加 **确认密码**（两次不一致 → 报错、不提交）· `?mode=register` 深链 | ✅ |
 | **v1.2.0** | ★★ **并发改造**：`Platform.ask` 全局锁 → **每用户一把锁**（LLM 调用不再串行）+ listen backlog 5→64 · **15 人同时提问实测 15/15 成功 · 墙钟 16.3s · 并发度 12.0** · `bench_concurrency.py` + `test_concurrency.py` 8 条 · **342 → 350 个测试** | ✅ |
 | **v1.3.0** | ★★ **客户公司查询 `company_lookup`**（demo · 10 家中国公司）：`company.py` + 前端「客户公司」输入框/下拉 + 公司档案卡 + 注入 prompt + 工具挂专家 · **350 → 383 个测试** | ✅ |
+| **v1.4.0** | ★★ **联网查公司**：`company_web.py` —— 今日头条搜索 → 抓公开页面 → LLM 抽成档案（**不再固定 10 家名单**）· 实测「耐克」34.4s 查全 · 公司卡加参考链接 · **383 → 410 个测试** | ✅ |
 
-**当前版本：v1.3.0 ｜ ★ 383 个离线测试 ｜ ★ 9 个演示脚本 ｜ ★ 智能销售 Agent（售前 / 售中 / 售后）**
+**当前版本：v1.4.0 ｜ ★ 410 个离线测试 ｜ ★ 9 个演示脚本 ｜ ★ 智能销售 Agent（售前 / 售中 / 售后）**
 
 **★ 9 个脚本各自测什么：**
 

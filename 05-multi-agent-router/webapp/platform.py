@@ -127,11 +127,14 @@ class Platform:
         # ★ 客户公司档案（demo：本地 10 家中国公司 · 公开资料整理）
         company = (company or "").strip()
         co = self.companies.lookup(company) if company else None
-        company_dict = co.to_dict() if co else None
-        company_profile = format_company(co) if co else ""
+        company_dict = None
+        company_profile = ""
+        if co is not None:
+            company_dict = co.to_dict() if hasattr(co, "to_dict") else co
+            company_profile = format_company(company_dict)
         company_note = ""
         if company and co is None:
-            company_note = f"未找到「{company}」的公司档案（演示库 10 家）"
+            company_note = f"已联网搜索，但没找到「{company}」的公司信息"
 
         uid = sess.user_id
         # ★ v1.2 并发改造：慢的 LLM 调用不再占全局锁 —— 只锁「这个用户」。
@@ -186,8 +189,10 @@ class Platform:
             return rec
 
     def list_companies(self, token: str) -> list[dict]:
-        """演示公司库（给前端「客户公司」下拉提示）。"""
+        """演示公司库（给前端「客户公司」下拉提示）；联网模式没有固定库 → 空。"""
         self._require_session(token)
+        if not hasattr(self.companies, "all"):
+            return []
         return [
             {"name": c.name, "short_name": c.short_name, "industry": c.industry,
              "city": c.city, "company_type": c.company_type}

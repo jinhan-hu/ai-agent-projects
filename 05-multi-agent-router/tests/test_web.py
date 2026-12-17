@@ -168,7 +168,7 @@ def main() -> int:
         code, r = a.post("/api/ask", {"text": "你好", "company": "不存在的公司"})
         tmiss = r.get("ticket", {})
         check("查无此公司 → company=None + note",
-              tmiss.get("company") is None and "未找到" in tmiss.get("company_note", ""),
+              tmiss.get("company") is None and "没找到" in tmiss.get("company_note", ""),
               str(tmiss.get("company_note"))[:80])
         code, cc = a.get("/api/companies")
         check("GET /api/companies → 10 家", len(cc.get("companies", [])) == 10, str(len(cc.get("companies", []))))

@@ -270,24 +270,31 @@ class MockCompanyProvider:
         return hits[0] if hits else None
 
 
-def format_company(c: CompanyProfile) -> str:
-    """把公司档案格式化成给模型看的文本块。"""
-    return "\n".join([
+def format_company(c) -> str:
+    """把公司档案（CompanyProfile 或 dict）格式化成给模型看的文本块。"""
+    d = c.to_dict() if hasattr(c, "to_dict") else dict(c)
+    g = d.get
+    tags = g("tags") or []
+    lines = [
         "【客户公司档案】",
-        f"公司名称：{c.name}（简称：{c.short_name}）",
-        f"行业：{c.industry}",
-        f"公司性质：{c.company_type}",
-        f"注册地址：{c.address}（{c.city}）",
-        f"成立时间：{c.founded}",
-        f"员工规模：{c.employees_label}",
-        f"注册资本：{c.reg_capital}",
-        f"法定代表人：{c.legal_rep}",
-        f"经营状态：{c.status}",
-        f"官网：{c.website}",
-        f"标签：{' / '.join(c.tags)}",
-        f"简介：{c.summary}",
-        f"来源：{c.source}",
-    ])
+        f"公司名称：{g('name') or '—'}（简称：{g('short_name') or '—'}）",
+        f"行业：{g('industry') or '—'}",
+        f"公司性质：{g('company_type') or '—'}",
+        f"注册地址：{g('address') or '—'}（{g('city') or '—'}）",
+        f"成立时间：{g('founded') or '—'}",
+        f"员工规模：{g('employees_label') or '—'}",
+        f"注册资本：{g('reg_capital') or '—'}",
+        f"法定代表人：{g('legal_rep') or '—'}",
+        f"经营状态：{g('status') or '—'}",
+        f"官网：{g('website') or '—'}",
+        f"标签：{' / '.join(tags) or '—'}",
+        f"简介：{g('summary') or '—'}",
+        f"来源：{g('source') or ''}",
+    ]
+    sources = g("sources") or []
+    if sources:
+        lines.append("参考链接：" + " ; ".join(str(s) for s in sources[:5]))
+    return "\n".join(lines)
 
 
 def make_company_lookup_tool(provider: MockCompanyProvider) -> ToolSpec:

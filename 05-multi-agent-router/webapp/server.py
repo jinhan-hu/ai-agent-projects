@@ -31,7 +31,7 @@ from router_agent.sales import SALES_ROUTE_LABELS  # noqa: E402
 from webapp.platform import Platform, PlatformError  # noqa: E402
 from webapp.rule_llm import RuleLLM  # noqa: E402
 
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 STATIC = _HERE / "static"
 COOKIE = "router_session"
 COOKIE_MAX_AGE = 24 * 3600
@@ -301,14 +301,24 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--port", type=int, default=8123)
     ap.add_argument("--real", action="store_true", help="用真模型（DASHSCOPE_API_KEY）")
     ap.add_argument("--demo", action="store_true", help="预置演示账号 demo / demo1234")
+    ap.add_argument("--mock-company", action="store_true",
+                    help="公司查询用本地 10 家 mock（默认：联网搜索）")
     args = ap.parse_args(argv)
 
-    platform = Platform(llm=build_llm(args.real))
+    llm = build_llm(args.real)
+    if args.mock_company:
+        from router_agent.company import MockCompanyProvider
+        company_provider = MockCompanyProvider()
+    else:
+        from router_agent.company_web import WebCompanyResearcher
+        company_provider = WebCompanyResearcher(llm=llm)
+    platform = Platform(llm=llm, company_provider=company_provider)
     if args.demo:
         seed_demo(platform)
     server = create_server(platform, args.host, args.port)
     print(f"05 多用户平台前端 v{VERSION} → http://{args.host}:{args.port}/")
     print(f"  LLM: {'真模型 ' + os.environ.get('LLM_MODEL', 'qwen-plus') if args.real else '离线 RuleLLM'}")
+    print(f"  公司查询: {'本地 mock 10 家' if args.mock_company else '联网（今日头条搜索 + 网页摘录 + LLM 抽取）'}")
     if args.demo:
         print("  演示账号：demo / demo1234")
     try:
