@@ -243,8 +243,11 @@ class SalesOrchestrator(RouterOrchestrator):
         memory=None,
         config=None,
         company_provider: MockCompanyProvider | None = None,
+        company_tools: list | None = None,
     ) -> None:
         self.company_provider = company_provider or MockCompanyProvider()
+        # ★ v1.9.0：company_tools = 来自 MCP server 的 ToolSpec 列表（传入就用它，否则本地函数工具）
+        extra = list(company_tools) if company_tools else [make_company_lookup_tool(self.company_provider)]
         super().__init__(
             llm,
             kb if kb is not None else default_sales_kb(),
@@ -253,7 +256,7 @@ class SalesOrchestrator(RouterOrchestrator):
             experts=SALES_EXPERTS,
             router_system=SALES_SYSTEM,
             route_labels=SALES_ROUTE_LABELS,
-            extra_tools=[make_company_lookup_tool(self.company_provider)],
+            extra_tools=extra,
         )
 
 

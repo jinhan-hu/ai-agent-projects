@@ -10,7 +10,7 @@
 
 ```bash
 python examples/demo.py          # 离线跑（MockLLM，不需要 API Key）
-python tests/test_all.py         # 全套 483 个测试，全部离线
+python tests/test_all.py         # 全套 511 个测试，全部离线
 ```
 
 ---
@@ -223,7 +223,7 @@ python examples/demo_tools.py
 # 检索评估：消融表 + 路由收益
 python examples/eval_retrieval.py
 
-# 全部测试（483 个，全离线）
+# 全部测试（511 个，全离线）
 python tests/test_all.py
 ```
 
@@ -607,7 +607,42 @@ python webapp/server.py --real --demo         # 真模型：通义千问（需 D
 
 **实测（mock · 泡泡玛特）**：注册资本 `20000 万元人民币（2 亿元）` · 信用代码 `911101055636846881` · 地址 北京市朝阳区望京东园四区13号楼… · 状态 存续
 
-**测试**：`tests/test_company_registry.py` **51** 个（解析 / Mock / enrich 合并 / 鉴权 / env 选择 / 集成 / 异常不崩）→ **483 / 483**
+**测试**：`tests/test_company_registry.py` **51** 个（解析 / Mock / enrich 合并 / 鉴权 / env 选择 / 集成 / 异常不崩）→ **483 / 483**（v1.9.0 后总数 511）
+
+---
+
+## company_lookup 的 MCP 化（v1.9.0）
+
+**为什么：** 一个 demo 级产品，不只要「本地函数工具」，还要展示**工具接入层的工程化** —— 把公司查询做成 **独立 MCP Server**（stdio JSON-RPC），可复用 / 可封装 / 可被别的 Agent 直接挂载。
+
+**架构（两条路都走同一个 MCP server）：**
+
+```
+                  ┌───────── mcp_demo/company_server.py（独立进程 · stdio JSON-RPC）─────────┐
+  LLM 的 tool_call →│  company_lookup(query)  → 文本「客户公司档案」   ← 给模型读              │
+  前端「客户公司」 →│  company_profile(query) → JSON 档案 dict       ← 给平台预填 / 前端公司卡   │
+                  │  内部 = WebCompanyResearcher(+registry enrich) → 头条/360 → 百科/维基 → 抓页 → LLM 抽取 │
+                  └────────────────────────────────────────────────────────────────────────┘
+       MCPClient（router_agent/mcp.py）↔ subprocess stdin/stdout
+         ├─ mcp_tool_specs(client, only=["company_lookup"]) → ToolSpec → 3 个销售专家的 extra_tools
+         └─ MCPCompanyProvider(client).lookup(name) → call_tool("company_profile") → dict
+```
+
+- `mcp_demo/company_server.py`：MCP Server（只实现 Tools 原语：`initialize` / `tools/list` / `tools/call`），暴露 `company_lookup`（文本，给 LLM）+ `company_profile`（JSON，给平台预填）；首次 tools/call 懒加载 researcher
+- `router_agent/company_mcp.py`：`MCPCompanyProvider`（Platform 的预查询走 MCP）
+- `router_agent/mcp.py`：新增 `mcp_tool_specs()`；`MCPClient` 加线程锁（多线程共享 stdio 客户端 → 请求串行）；子进程 env 强制 UTF-8
+- `SalesOrchestrator(company_tools=...)` / `Platform(company_tools=...)`：传入 MCP 来的 ToolSpec 就用它，否则退回本地 `make_company_lookup_tool`
+- `server.main`：默认 MCP 模式（起 company_server.py 子进程）；起不来 → 退回本地工具；`--no-mcp` 可强制本地；退出时 close 子进程
+- 启动日志：`公司查询: MCP server（stdio JSON-RPC）→ company_lookup（模型工具）/ company_profile（平台预填）`
+
+**实测（qwen-plus · v1.9.0）：**
+- ① 公司栏填「泡泡玛特」→ 平台走 **MCP company_profile** → 档案带 注册资本 2 亿 / 信用代码 911101055636846881 / 王宁 / 存续（37.8s · verified）
+- ② 公司栏留空、正文说「我们是宁德时代」→ 模型自己经 **MCP 调 `company_lookup`**（`tool_stats.calls[0].name == "company_lookup"`）+ `kb_search` → 回答引用「员工规模超 11.6 万人」（30.3s · verified）
+
+**踩的坑：** Windows 管道默认 GBK → 子进程回 `tools/list`（含中文 description）时 UnicodeEncodeError 崩掉 → 父进程读到 EOF 后卡在 `stderr.read()`。
+修法：`MCPClient.start()` 给子进程 env 加 `PYTHONIOENCODING=utf-8` / `PYTHONUTF8=1` + server `reconfigure` stdin/stdout。
+
+**测试**：`tests/test_company_mcp.py` **28** 个（起 fake MCP server：握手 / tools/list / company_lookup 文本 / company_profile JSON / 缺参·未知工具 isError / mcp_tool_specs → SalesOrchestrator 真调 / MCPCompanyProvider / 12 线程并发不串响应）→ **511 / 511**
 
 ---
 
@@ -830,6 +865,7 @@ names = register_mcp_tools(registry, client)
 │   ├── company.py        # ★ v1.3.0 客户公司查询工具 + Mock 10 家（离线测试 / --mock-company）
 │   ├── company_web.py    # ★ v1.4.0→v1.5.0 联网查公司：头条+360 搜索 → 百度百科卡/维基 → 抓页 → LLM 抽取
 │   ├── company_registry.py # ★ v1.8.0 工商 API 补全：RegistryProvider（阿里云市场 / 天眼查 / Mock）+ enrich_company
+│   ├── company_mcp.py    # ★ v1.9.0 MCP 版 CompanyProvider（Platform 预查询 → MCP company_profile）
 │   └── orchestrator.py   # 组装图 + 校验（experts / router_system / route_labels 可传）
 ├── webapp/               # ★ v0.9.0 多用户平台前端（零依赖）
 │   ├── platform.py       # 平台层：账户 / 每用户 Memory / 工单 / 共享案例
@@ -847,7 +883,8 @@ names = register_mcp_tools(registry, client)
 │   ├── test_company.py   # 29 个：客户公司查询（provider / 工具 / 工具循环 / 注入 / calls 明细）
 │   ├── test_company_web.py # 33 个：联网查公司（头条/360 解析 / DDG / prompt / 抽取 / 缓存 / 失败不缓存 / fallback）
 │   ├── test_company_registry.py # 51 个：工商 API 补全（解析 / Mock / enrich / 鉴权 / env / 集成）
-│   └── test_all.py       # 一键跑全部（483）
+│   ├── test_company_mcp.py # 28 个：company_lookup 的 MCP 化（握手 / tools / 模型经 MCP 调 / 并发 / 锁）
+│   └── test_all.py       # 一键跑全部（511）
 └── examples/
     ├── demo.py           # 演示（离线 / --real）
     └── eval_retrieval.py # 出评估报告（消融表 + 路由收益）
@@ -857,7 +894,7 @@ names = register_mcp_tools(registry, client)
 
 ## 测试覆盖什么
 
-**483 个测试，全部离线**，重点在**编排与检索逻辑**而不是模型质量：
+**511 个测试，全部离线**，重点在**编排与检索逻辑**而不是模型质量：
 
 | 组 | 覆盖 |
 | --- | --- |
@@ -879,7 +916,7 @@ names = register_mcp_tools(registry, client)
 
 ```bash
 python tests/test_all.py
-# 总计通过 483 / 483
+# 总计通过 511 / 511
 ```
 
 ---
@@ -924,8 +961,9 @@ python tests/test_all.py
 | **v1.6.0** | ★★ **会话线程**：多轮对话往上滚都能看到（`GET /api/sessions/<sid>` · 历史卡 + 最新完整卡）· **ticket_id 每轮唯一 / session_id 多轮共享**（数据模型修复）· 侧栏按会话去重 · **416 → 423 个测试** | ✅ |
 | **v1.7.0** | ★★ **Bento 三格可展开明细**：执行轨迹 / 引用来源 / 工具调用 点一下展开、再点收起 · `tool_stats.calls` 工具名+参数 · **引用抽取变体**（【来源】/裸来源/章节式）· **423 → 432 个测试** | ✅ |
 | **v1.8.0** | ★★ **工商 API 补全 enrich 适配器**：`company_registry.py`（阿里云市场 / 天眼查 / Mock）· 补 注册资本 / 法定代表人 / 信用代码 / 地址 / 状态 · 公司卡显示信用代码 + 工商补全来源 · **432 → 483 个测试** | ✅ |
+| **v1.9.0** | ★★ **company_lookup 的 MCP 化**：`mcp_demo/company_server.py`（stdio JSON-RPC）· 模型工具 + 平台预填都走 MCP · `mcp_tool_specs` / 线程锁 / UTF-8 修复 · **483 → 511 个测试** | ✅ |
 
-**当前版本：v1.8.0 ｜ ★ 483 个离线测试 ｜ ★ 9 个演示脚本 ｜ ★ 智能销售 Agent（售前 / 售中 / 售后）**
+**当前版本：v1.9.0 ｜ ★ 511 个离线测试 ｜ ★ 9 个演示脚本 ｜ ★ 智能销售 Agent（售前 / 售中 / 售后）· MCP 工具**
 
 **★ 9 个脚本各自测什么：**
 

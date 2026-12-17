@@ -160,7 +160,8 @@ __all__ = [
     "format_table",
 ]
 
-__version__ = "1.8.0"
+__version__ = "1.9.0"
+
 
 
 

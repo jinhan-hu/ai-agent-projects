@@ -31,7 +31,7 @@ from router_agent.sales import SALES_ROUTE_LABELS  # noqa: E402
 from webapp.platform import Platform, PlatformError  # noqa: E402
 from webapp.rule_llm import RuleLLM  # noqa: E402
 
-VERSION = "1.8.0"
+VERSION = "1.9.0"
 STATIC = _HERE / "static"
 COOKIE = "router_session"
 COOKIE_MAX_AGE = 24 * 3600
@@ -307,25 +307,52 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--demo", action="store_true", help="预置演示账号 demo / demo1234")
     ap.add_argument("--mock-company", action="store_true",
                     help="公司查询用本地 10 家 mock（默认：联网搜索）")
+    ap.add_argument("--no-mcp", action="store_true",
+                    help="公司查询不走 MCP（退回本地 company_lookup 工具）")
     args = ap.parse_args(argv)
 
     llm = build_llm(args.real)
+    mcp_client = None
+    company_tools = None
     if args.mock_company:
         from router_agent.company import MockCompanyProvider
         company_provider = MockCompanyProvider()
-    else:
+    elif args.no_mcp:
         from router_agent.company_web import WebCompanyResearcher
         from router_agent.company_registry import build_registry_from_env
         company_provider = WebCompanyResearcher(llm=llm, registry=build_registry_from_env())
-    platform = Platform(llm=llm, company_provider=company_provider)
+    else:
+        # ★ v1.9.0：公司查询 = 独立 MCP server（mcp_demo/company_server.py，stdio JSON-RPC）
+        #   模型工具 company_lookup + 平台预填 company_profile 都走它
+        try:
+            from router_agent.mcp import MCPClient, mcp_tool_specs
+            from router_agent.company_mcp import MCPCompanyProvider
+            srv = str(_ROOT / "mcp_demo" / "company_server.py")
+            mcp_client = MCPClient([sys.executable, srv], timeout=240.0).start()
+            company_tools = mcp_tool_specs(mcp_client, only=["company_lookup"])
+            company_provider = MCPCompanyProvider(mcp_client)
+        except Exception as exc:  # noqa: BLE001
+            print(f"  [mcp] 起不来（{type(exc).__name__}: {exc}）→ 退回本地 company_lookup")
+            mcp_client = None
+            company_tools = None
+            from router_agent.company_web import WebCompanyResearcher
+            from router_agent.company_registry import build_registry_from_env
+            company_provider = WebCompanyResearcher(llm=llm, registry=build_registry_from_env())
+    platform = Platform(llm=llm, company_provider=company_provider, company_tools=company_tools)
     if args.demo:
         seed_demo(platform)
     server = create_server(platform, args.host, args.port)
     print(f"05 多用户平台前端 v{VERSION} → http://{args.host}:{args.port}/")
     print(f"  LLM: {'真模型 ' + os.environ.get('LLM_MODEL', 'qwen-plus') if args.real else '离线 RuleLLM'}")
-    print(f"  公司查询: {'本地 mock 10 家' if args.mock_company else '联网（今日头条搜索 + 网页摘录 + LLM 抽取）'}")
+    if mcp_client is not None:
+        print("  公司查询: MCP server（stdio JSON-RPC）→ company_lookup（模型工具）/ company_profile（平台预填）")
+    else:
+        print(f"  公司查询: {'本地 mock 10 家' if args.mock_company else '联网（本地 company_lookup 工具）'}")
     _reg = getattr(company_provider, "registry", None)
-    print(f"  工商补全: {getattr(_reg, 'name', '关闭') if _reg is not None else '关闭'}")
+    if mcp_client is not None:
+        print("  工商补全: 在 MCP server 内（build_registry_from_env → 无 key 时 Mock 演示）")
+    else:
+        print(f"  工商补全: {getattr(_reg, 'name', '关闭') if _reg is not None else '关闭'}")
     if args.demo:
         print("  演示账号：demo / demo1234")
     try:
@@ -334,11 +361,12 @@ def main(argv: list[str] | None = None) -> int:
         pass
     finally:
         server.server_close()
+        if mcp_client is not None:
+            mcp_client.close()
     return 0
 
 
 if __name__ == "__main__":
     sys.exit(main())
-
 
 

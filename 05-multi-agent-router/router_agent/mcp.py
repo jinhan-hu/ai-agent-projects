@@ -1,4 +1,4 @@
-﻿"""MCP（Model Context Protocol）客户端 + 工具适配器。
+"""MCP（Model Context Protocol）客户端 + 工具适配器。
 
 ★ 为什么要有这一层：
     README 的「扩展点」里写着「接 MCP 只改 ToolRegistry 的两个方法」——
@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import json
+import os
 import queue
 import subprocess
 import sys
@@ -72,11 +73,18 @@ class MCPClient:
         self.capabilities: dict = {}
         # 统计（测试与演示都用得上）
         self.stats = {"requests": 0, "errors": 0, "tools_called": 0}
+        # ★ v1.9.0：多线程安全 —— webapp 多线程共享一个 stdio 客户端，请求必须串行
+        self._lock = threading.RLock()
 
     # ---------- 生命周期 ----------
     def start(self) -> "MCPClient":
         if self._proc is not None:
             return self
+        # ★ v1.9.0：子进程的 stdio 必须 UTF-8 —— 否则 Windows 下默认 GBK，
+        #   回 tools/list（含中文 description）会 UnicodeEncodeError → 子进程崩溃
+        env = dict(self._env) if self._env is not None else os.environ.copy()
+        env.setdefault("PYTHONIOENCODING", "utf-8")
+        env.setdefault("PYTHONUTF8", "1")
         self._proc = subprocess.Popen(
             self.command,
             stdin=subprocess.PIPE,
@@ -85,7 +93,7 @@ class MCPClient:
             text=True,
             encoding="utf-8",
             bufsize=1,                  # 行缓冲
-            env=self._env,
+            env=env,
         )
         # ★ 2026-12-16 审阅修复：timeout 以前只是存着、从不生效（readline 会永久阻塞）。
         #   现在由后台线程把 stdout 放进队列，_read 用 queue.get(timeout=...) 限时。
@@ -155,24 +163,26 @@ class MCPClient:
         return json.loads(line)
 
     def _request(self, method: str, params: dict | None = None) -> dict:
-        self._next_id += 1
-        rid = self._next_id
-        self.stats["requests"] += 1
-        self._write(
-            {"jsonrpc": "2.0", "id": rid, "method": method, "params": params or {}}
-        )
-        # ★ 服务端可能先发通知（notification 没有 id），要跳过
-        while True:
-            msg = self._read()
-            if msg.get("id") != rid:
-                continue
-            if "error" in msg:
-                self.stats["errors"] += 1
-                raise MCPError(f"{method} 失败：{msg['error']}")
-            return msg.get("result") or {}
+        with self._lock:
+            self._next_id += 1
+            rid = self._next_id
+            self.stats["requests"] += 1
+            self._write(
+                {"jsonrpc": "2.0", "id": rid, "method": method, "params": params or {}}
+            )
+            # ★ 服务端可能先发通知（notification 没有 id），要跳过
+            while True:
+                msg = self._read()
+                if msg.get("id") != rid:
+                    continue
+                if "error" in msg:
+                    self.stats["errors"] += 1
+                    raise MCPError(f"{method} 失败：{msg['error']}")
+                return msg.get("result") or {}
 
     def _notify(self, method: str, params: dict | None = None) -> None:
-        self._write({"jsonrpc": "2.0", "method": method, "params": params or {}})
+        with self._lock:
+            self._write({"jsonrpc": "2.0", "method": method, "params": params or {}})
 
     # ---------- 协议层 ----------
     def _handshake(self) -> None:
@@ -213,23 +223,18 @@ class MCPClient:
 
 # ══════════════════════ 工具适配器 ══════════════════════
 
-def register_mcp_tools(
-    registry: ToolRegistry,
+def mcp_tool_specs(
     client: MCPClient,
     *,
     prefix: str = "",
     only: list[str] | None = None,
-) -> list[str]:
-    """把 MCP server 暴露的工具**注册进本地 ToolRegistry**。
+) -> list[ToolSpec]:
+    """把 MCP server 的工具转成 ToolSpec 列表（不依赖 registry）。
 
-    ★ 这就是「接 MCP 只改 ToolRegistry 两个方法」的实证：
-      - `to_schema()` 的数据来自 `client.list_tools()`（走 tools/list）
-      - `execute()` 的实现走 `client.call_tool()`（走 tools/call）
-      - **上层的 tool_loop / experts 完全不知道工具来自本地还是 MCP**
-
-    返回被注册的工具名列表。
+    ★ v1.9.0：给「专家 extra_tools」用 —— 这样 company_lookup 这类 MCP 工具
+      可以直接挂到部分专家上（而不是把 MCP 的全部工具都注册给所有人）。
     """
-    registered: list[str] = []
+    specs: list[ToolSpec] = []
     for t in client.list_tools():
         name = t.get("name")
         if not name:
@@ -253,7 +258,7 @@ def register_mcp_tools(
                 return text
             return _run
 
-        registry.register(
+        specs.append(
             ToolSpec(
                 name=local_name,
                 description=t.get("description") or f"(来自 MCP server 的工具 {name})",
@@ -261,8 +266,29 @@ def register_mcp_tools(
                 func=_make_runner(name),
             )
         )
-        registered.append(local_name)
-    return registered
+    return specs
+
+
+def register_mcp_tools(
+    registry: ToolRegistry,
+    client: MCPClient,
+    *,
+    prefix: str = "",
+    only: list[str] | None = None,
+) -> list[str]:
+    """把 MCP server 暴露的工具**注册进本地 ToolRegistry**。
+
+    ★ 这就是「接 MCP 只改 ToolRegistry 两个方法」的实证：
+      - `to_schema()` 的数据来自 `client.list_tools()`（走 tools/list）
+      - `execute()` 的实现走 `client.call_tool()`（走 tools/call）
+      - **上层的 tool_loop / experts 完全不知道工具来自本地还是 MCP**
+
+    返回被注册的工具名列表。
+    """
+    specs = mcp_tool_specs(client, prefix=prefix, only=only)
+    for s in specs:
+        registry.register(s)
+    return [s.name for s in specs]
 
 
 def register_mcp_tools_silently(
@@ -274,4 +300,3 @@ def register_mcp_tools_silently(
     except Exception as exc:  # noqa: BLE001
         print(f"[mcp] 注册失败，跳过：{type(exc).__name__}: {exc}", file=sys.stderr)
         return []
-

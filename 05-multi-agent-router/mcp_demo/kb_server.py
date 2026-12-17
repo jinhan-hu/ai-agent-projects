@@ -183,6 +183,11 @@ def handle(msg: dict) -> dict | None:
 
 
 def main() -> int:
+    try:   # Windows 下管道默认可能是 GBK → 中文 description 会编码失败
+        sys.stdin.reconfigure(encoding="utf-8")
+        sys.stdout.reconfigure(encoding="utf-8")
+    except Exception:  # noqa: BLE001
+        pass
     for line in sys.stdin:
         line = line.strip()
         if not line:

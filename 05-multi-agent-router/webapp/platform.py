@@ -54,11 +54,13 @@ class PlatformError(Exception):
 class Platform:
     """多用户平台：账户 / 每用户记忆 / 工单 / 共享案例库。"""
 
-    def __init__(self, llm: Any, kb=None, company_provider=None) -> None:
+    def __init__(self, llm: Any, kb=None, company_provider=None, company_tools=None) -> None:
         self.llm = llm
         # ★ 默认场景 = 智能销售（售前 / 售中 / 售后）—— 杭州实习项目的公开复刻
         self.kb = kb if kb is not None else default_sales_kb()
         self.companies = company_provider or MockCompanyProvider()
+        # ★ v1.9.0：MCP server 提供的 company_lookup ToolSpec（None → 本地函数工具）
+        self.company_tools = list(company_tools) if company_tools else None
         self.users = UserStore()
         self.cases = CaseStore()
         self._lock = threading.RLock()
@@ -147,7 +149,8 @@ class Platform:
                     mem = Memory()
                     self._memories[uid] = mem
             orch = SalesOrchestrator(self.llm, self.kb, memory=mem,
-                                     company_provider=self.companies)
+                                     company_provider=self.companies,
+                                     company_tools=self.company_tools)
             sid = (session_id or "").strip() or ("s-" + uuid.uuid4().hex[:10])
             try:
                 state = orch.handle(

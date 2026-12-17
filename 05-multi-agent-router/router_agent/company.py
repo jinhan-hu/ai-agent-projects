@@ -278,6 +278,7 @@ def format_company(c) -> str:
     lines = [
         "【客户公司档案】",
         f"公司名称：{g('name') or '—'}（简称：{g('short_name') or '—'}）",
+        f"统一社会信用代码：{g('credit_code') or '—'}",
         f"行业：{g('industry') or '—'}",
         f"公司性质：{g('company_type') or '—'}",
         f"注册地址：{g('address') or '—'}（{g('city') or '—'}）",
