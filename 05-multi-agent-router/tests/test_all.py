@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SUITES = ["run_all.py", "test_tools_and_eval.py", "test_retrieval.py", "test_biz_tools.py", "test_mcp.py", "test_cases.py", "test_users.py"]
+SUITES = ["run_all.py", "test_tools_and_eval.py", "test_retrieval.py", "test_biz_tools.py", "test_mcp.py", "test_cases.py", "test_users.py", "test_web.py"]
 
 
 def main() -> int:
@@ -55,5 +55,6 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
 
 

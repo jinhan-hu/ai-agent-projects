@@ -1,0 +1,553 @@
+/* 05 · 多智能体路由平台 —— 前端逻辑（原生 JS，零依赖） */
+'use strict';
+
+const $ = (sel, el = document) => el.querySelector(sel);
+const $$ = (sel, el = document) => Array.from(el.querySelectorAll(sel));
+
+const ROUTE_DOT = { install: 'dot-blue', usage: 'dot-cyan', troubleshoot: 'dot-rose', fallback: 'dot-amber' };
+const NODE_LABELS = {
+  load_memory: '读取记忆',
+  route: '路由决策',
+  expert_install: '安装专家',
+  expert_usage: '使用专家',
+  expert_troubleshoot: '故障专家',
+  expert_fallback: '兜底专家',
+  verify: '独立校验',
+  remember: '写入记忆',
+};
+
+const state = {
+  user: null,
+  tickets: [],
+  current: null,
+  sessionId: null,
+  view: 'chat',
+  authMode: 'login',
+  meta: null,
+  cases: [],
+  pendingCase: null,
+};
+
+/* ---------- 小工具 ---------- */
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[c]));
+}
+
+function fmtTime(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return String(iso).slice(0, 16).replace('T', ' ');
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function toast(msg, ms = 2600) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { el.hidden = true; }, ms);
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    credentials: 'same-origin',
+    ...opts,
+    headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+  });
+  let data = null;
+  try { data = await res.json(); } catch (e) { /* ignore */ }
+  if (!res.ok) {
+    const err = new Error((data && data.error) || ('请求失败 ' + res.status));
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+/* ---------- 登录 / 注册 ---------- */
+function showLogin() {
+  $('#app-view').hidden = true;
+  $('#login-view').hidden = false;
+  $('#password').value = '';
+  $('#auth-error').hidden = true;
+}
+
+function setAuthMode(mode) {
+  state.authMode = mode;
+  $$('.auth-tab').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+  $('#display-field').hidden = mode !== 'register';
+  $('#auth-submit').textContent = mode === 'login' ? '登录 →' : '注册并登录 →';
+  $('#auth-error').hidden = true;
+}
+
+function showAuthError(msg) {
+  const el = $('#auth-error');
+  el.textContent = msg;
+  el.hidden = false;
+}
+
+async function onAuthSubmit(e) {
+  e.preventDefault();
+  const username = $('#username').value.trim();
+  const password = $('#password').value;
+  const display_name = $('#display-name').value.trim();
+  if (!username || !password) { showAuthError('请填用户名和密码'); return; }
+  const btn = $('#auth-submit');
+  btn.disabled = true;
+  try {
+    if (state.authMode === 'register') {
+      await api('/api/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({ username, password, display_name }),
+      });
+    } else {
+      await api('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ username, password }),
+      });
+    }
+    const me = await api('/api/me');
+    enterApp(me.user);
+  } catch (err) {
+    showAuthError(err.message || '失败');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function enterApp(user) {
+  state.user = user;
+  $('#login-view').hidden = true;
+  $('#app-view').hidden = false;
+  $('#user-name').textContent = user.display_name || user.username;
+  $('#avatar').textContent = (user.display_name || user.username || '?').trim().slice(0, 1).toUpperCase();
+    $('#user-role').textContent = user.role || 'sales';
+    const startView = new URLSearchParams(location.search).get('view') === 'cases' ? 'cases' : 'chat';
+    setView(startView);
+    loadTickets().then(() => {
+      if (startView === 'cases') return;
+      if (state.tickets.length) {
+      selectTicket(state.tickets[0].ticket_id);
+    } else {
+      newTicket();
+    }
+  });
+}
+
+/* ---------- 工单列表 ---------- */
+async function loadTickets() {
+  try {
+    const r = await api('/api/tickets');
+    state.tickets = r.tickets || [];
+  } catch (err) {
+    if (err.status === 401) { showLogin(); return; }
+    toast(err.message);
+  }
+  $('#ticket-count').textContent = state.tickets.length;
+  renderTicketList();
+}
+
+function renderTicketList() {
+  const list = $('#ticket-list');
+  if (!state.tickets.length) {
+    list.innerHTML = '<div style="color:var(--faint);font-size:12px;padding:8px 4px;">还没有工单 —— 在下面输入一条，或点「＋ 新工单」。</div>';
+    return;
+  }
+  list.innerHTML = '';
+  for (const t of state.tickets) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ticket-item' + (state.current && state.current.ticket_id === t.ticket_id ? ' active' : '');
+    btn.dataset.id = t.ticket_id;
+    btn.innerHTML =
+      `<div class="t-txt">${esc(t.text)}</div>` +
+      `<div class="t-sub"><span class="dot ${ROUTE_DOT[t.route] || ''}"></span>${esc(t.route_label)} · ${Math.round((t.route_confidence || 0) * 100)}%` +
+      `<span style="margin-left:auto">${fmtTime(t.created_at)}</span></div>`;
+    btn.addEventListener('click', () => selectTicket(t.ticket_id));
+    list.appendChild(btn);
+  }
+}
+
+async function selectTicket(id) {
+  try {
+    const r = await api('/api/tickets/' + encodeURIComponent(id));
+    state.current = r.ticket;
+    state.sessionId = r.ticket.session_id;
+    renderTicket();
+    renderTicketList();
+    updateComposerHint();
+    $('#empty-state').hidden = true;
+    $('#ticket-view').hidden = false;
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+/* ---------- 渲染一张工单 ---------- */
+/* 轻量 Markdown：标题 / 粗体 / 行内代码 / 列表 / 分隔线 / 引用胶囊 */
+function mdInline(s) {
+  let h = esc(s);
+  h = h.replace(/`([^`]+)`/g, '<code>$1</code>');
+  h = h.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  h = h.replace(/\[来源[:：]\s*([^\]]+)\]/g, (m, src) => `<span class="cite">◈ ${src}</span>`);
+  return h;
+}
+
+function formatAnswer(text) {
+  const lines = String(text || '').split('\n');
+  const out = [];
+  let list = null;       // 'ul' | 'ol' | null
+  let inCode = false;
+  const closeList = () => { if (list) { out.push('</' + list + '>'); list = null; } };
+  for (const raw of lines) {
+    const line = raw.replace(/\r$/, '');
+    if (/^\s*```/.test(line)) {
+      closeList();
+      out.push(inCode ? '</code></pre>' : '<pre class="md-pre"><code>');
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode) { out.push(esc(line)); continue; }
+    if (/^\s*$/.test(line)) { closeList(); continue; }
+    const h = line.match(/^\s*(#{1,6})\s+(.*)$/);
+    if (h) { closeList(); out.push(`<h4 class="md-h">${mdInline(h[2])}</h4>`); continue; }
+    if (/^\s*([-*_]\s*){3,}$/.test(line)) { closeList(); out.push('<hr class="md-hr" />'); continue; }
+    const ul = line.match(/^\s*[-*•]\s+(.*)$/);
+    if (ul) {
+      if (list !== 'ul') { closeList(); out.push('<ul class="md-ul">'); list = 'ul'; }
+      out.push(`<li>${mdInline(ul[1])}</li>`);
+      continue;
+    }
+    const ol = line.match(/^\s*\d+[.)]\s+(.*)$/);
+    if (ol) {
+      if (list !== 'ol') { closeList(); out.push('<ol class="md-ol">'); list = 'ol'; }
+      out.push(`<li>${mdInline(ol[1])}</li>`);
+      continue;
+    }
+    closeList();
+    out.push(`<p class="md-p">${mdInline(line)}</p>`);
+  }
+  closeList();
+  if (inCode) out.push('</code></pre>');
+  return out.join('\n');
+}
+
+function renderTicket() {
+  const t = state.current;
+  if (!t) return;
+
+  $('#t-meta-time').textContent = fmtTime(t.created_at);
+  $('#t-meta-customer').textContent = t.customer ? ('客户 · ' + t.customer) : '未指定客户';
+  $('#t-meta-id').textContent = '#' + t.ticket_id;
+  $('#t-text').textContent = t.text;
+
+  const banner = $('#t-banner');
+  banner.dataset.route = t.route || '';
+  $('#t-route-label').textContent = t.route_label || t.route || '—';
+  $('#t-route-reason').textContent = t.route_reason || '';
+
+  const conf = Math.round((t.route_confidence || 0) * 100);
+  $('#t-conf-num').textContent = conf;
+  $('#t-conf-bar').style.width = Math.max(2, conf) + '%';
+
+  const badges = [];
+  if (t.verified) badges.push('<span class="pill pill-green">✓ 校验通过</span>');
+  else badges.push('<span class="pill pill-rose">✗ 校验未通过</span>');
+  if (t.need_clarify) badges.push('<span class="pill pill-amber">需澄清</span>');
+  if (t.asked_user && t.asked_user.length) badges.push('<span class="pill pill-violet">模型主动提问</span>');
+  $('#t-badges').innerHTML = badges.join('');
+  $('#t-badges').style.justifyContent = 'flex-end';
+
+  $('#t-answer').innerHTML = formatAnswer(t.answer) || '<span style="color:var(--faint)">（无回答）</span>';
+
+  const cites = t.citations || [];
+  $('#t-cites').innerHTML = cites.length
+    ? cites.map((c) => `<span class="cite-chip">◈ ${esc(c)}</span>`).join('')
+    : '<span style="color:var(--faint);font-size:11.5px">无引用（兜底专家不要求引用）</span>';
+
+  $('#t-loading').hidden = true;
+  $('#t-result').hidden = false;
+
+  renderInspector(t);
+}
+
+function renderInspector(t) {
+  $('#insp-empty').hidden = true;
+  $('#insp-body').hidden = false;
+
+  $('#i-verify').innerHTML = t.verified
+    ? `<span class="verify-ok">✓ 校验通过</span><span class="verify-note">${esc(t.verify_note || '')}</span>`
+    : `<span class="verify-bad">✗ 校验未通过</span><span class="verify-note">${esc(t.verify_note || '')}</span>`;
+
+  const trace = t.trace || [];
+  $('#i-step-count').textContent = trace.length + ' 步';
+  $('#i-trace').innerHTML = trace.map((s, i) =>
+    `<li><span class="t-idx">${i + 1}</span><span class="t-node">${esc(NODE_LABELS[s.node] || s.node)}</span>` +
+    `<span class="t-ms">${s.duration_ms} ms</span></li>`).join('');
+
+  const cites = t.citations || [];
+  $('#i-cites').innerHTML = cites.length
+    ? cites.map((c) => `<div class="cite-item">▪ ${esc(c)}</div>`).join('')
+    : '<div class="tools-line">无</div>';
+
+  const ts = t.tool_stats || {};
+  $('#i-tools').innerHTML =
+    `轮数 <b>${ts.rounds != null ? ts.rounds : '—'}</b> · 工具调用 <b>${ts.tool_calls != null ? ts.tool_calls : '—'}</b> · 用到工具 <b>${ts.used_tools ? '是' : '否'}</b>`;
+}
+
+function updateComposerHint() {
+  const hint = $('#composer-hint');
+  if (state.sessionId) hint.textContent = '继续会话 · ' + state.sessionId;
+  else hint.textContent = '新会话';
+}
+
+/* ---------- 新工单 ---------- */
+function newTicket() {
+  state.current = null;
+  state.sessionId = null;
+  $('#ticket-view').hidden = true;
+  $('#t-loading').hidden = true;
+  $('#empty-state').hidden = false;
+  $('#insp-body').hidden = true;
+  $('#insp-empty').hidden = false;
+  $('#ask-input').value = '';
+  $('#customer-input').value = '';
+  renderTicketList();
+  updateComposerHint();
+  $('#ask-input').focus();
+  setView('chat');
+}
+
+/* ---------- 发送 ---------- */
+async function submitAsk(e) {
+  if (e) e.preventDefault();
+  const input = $('#ask-input');
+  const text = input.value.trim();
+  if (!text) { toast('先写点内容'); return; }
+  const customer = $('#customer-input').value.trim();
+
+  // 立即进入 ticket 视图的 loading 态
+  if (state.current) {
+    state.current = null;
+    renderTicketList();
+  }
+  $('#empty-state').hidden = true;
+  $('#ticket-view').hidden = false;
+  $('#t-meta-time').textContent = '刚刚';
+  $('#t-meta-customer').textContent = customer ? ('客户 · ' + customer) : '未指定客户';
+  $('#t-meta-id').textContent = '#…';
+  $('#t-text').textContent = text;
+  $('#t-loading').hidden = false;
+  $('#t-result').hidden = true;
+
+  const btn = $('#send-btn');
+  btn.disabled = true;
+  input.disabled = true;
+  try {
+    const payload = { text, customer };
+    if (state.sessionId) payload.session_id = state.sessionId;
+    const r = await api('/api/ask', { method: 'POST', body: JSON.stringify(payload) });
+    state.current = r.ticket;
+    state.sessionId = r.ticket.session_id;
+    renderTicket();
+    updateComposerHint();
+    input.value = '';
+    await loadTickets();
+    renderTicketList();
+  } catch (err) {
+    $('#t-loading').hidden = true;
+    $('#t-result').hidden = true;
+    if (err.status === 401) { showLogin(); return; }
+    toast(err.message || '请求失败');
+  } finally {
+    btn.disabled = false;
+    input.disabled = false;
+    input.focus();
+  }
+}
+
+/* ---------- 视图切换 ---------- */
+function setView(view) {
+  state.view = view;
+  $$('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+  $('#view-chat').hidden = view !== 'chat';
+  $('#view-cases').hidden = view !== 'cases';
+  if (view === 'cases') loadCases();
+}
+
+/* ---------- 共享案例库 ---------- */
+async function loadCases() {
+  try {
+    const r = await api('/api/cases');
+    state.cases = r.cases || [];
+  } catch (err) {
+    if (err.status === 401) { showLogin(); return; }
+    toast(err.message);
+  }
+  renderCases();
+}
+
+function renderCases() {
+  const grid = $('#cases-grid');
+  if (!state.cases.length) {
+    grid.innerHTML = '<div class="cases-empty">还没有案例 —— 点右上角「＋ 提交案例」，当第一个。</div>';
+    return;
+  }
+  grid.innerHTML = state.cases.map((c) => `
+    <article class="case-card">
+      <div class="case-scene">${esc(c.scene)}</div>
+      <div class="case-row"><span class="k">问题</span><span>${esc(c.problem)}</span></div>
+      <div class="case-row"><span class="k">解法</span><span>${esc(c.solution)}</span></div>
+      <div class="case-row"><span class="k">结果</span><span>${esc(c.result)}</span></div>
+      <div class="case-foot">
+        <span class="author">${esc(c.author || c.user_id)}</span>
+        <span>· ${fmtTime(c.created_at)}</span>
+        <span style="margin-left:auto">权重 ${Number(c.weight).toFixed(2)} · 命中 ${c.hit_count}</span>
+      </div>
+    </article>`).join('');
+}
+
+function casePayload() {
+  return {
+    scene: $('#c-scene').value.trim(),
+    problem: $('#c-problem').value.trim(),
+    solution: $('#c-solution').value.trim(),
+    result: $('#c-result').value.trim(),
+  };
+}
+
+function resetCaseForm() {
+  ['c-scene', 'c-problem', 'c-solution', 'c-result'].forEach((id) => { $('#' + id).value = ''; });
+  $('#case-warn').hidden = true;
+  $('#case-form-msg').hidden = true;
+  state.pendingCase = null;
+}
+
+async function onCaseSubmit(e) {
+  if (e) e.preventDefault();
+  const payload = casePayload();
+  if (!payload.scene || !payload.problem || !payload.solution || !payload.result) {
+    const m = $('#case-form-msg'); m.textContent = '四个字段都要填（scene / problem / solution / result）'; m.hidden = false; return;
+  }
+  $('#case-form-msg').hidden = true;
+  const btn = $('#toggle-case-form');
+  try {
+    const r = await api('/api/cases', { method: 'POST', body: JSON.stringify({ ...payload, confirmed: false }) });
+    const res = r.result;
+    if (res.should_warn) {
+      state.pendingCase = payload;
+      $('#case-warn-text').textContent = res.warning || ('触发：' + (res.reason || ''));
+      $('#case-warn').hidden = false;
+      $('#case-form-actions').hidden = true;
+      return;
+    }
+    await afterCase(res);
+  } catch (err) { toast(err.message); }
+}
+
+async function afterCase(res) {
+  if (res && res.accepted) {
+    toast(res.reason || '已入库');
+    resetCaseForm();
+    $('#case-form').hidden = true;
+    await loadCases();
+  } else {
+    const m = $('#case-form-msg'); m.textContent = (res && res.reason) || '未通过'; m.hidden = false;
+  }
+}
+
+async function onCaseConfirm() {
+  const payload = state.pendingCase;
+  if (!payload) return;
+  try {
+    const r = await api('/api/cases', { method: 'POST', body: JSON.stringify({ ...payload, confirmed: true }) });
+    await afterCase(r.result);
+  } catch (err) { toast(err.message); }
+}
+
+/* ---------- 事件绑定 ---------- */
+function bind() {
+  $$('.auth-tab').forEach((b) => b.addEventListener('click', () => setAuthMode(b.dataset.mode)));
+  $('#auth-form').addEventListener('submit', onAuthSubmit);
+
+  $('#logout-btn').addEventListener('click', async () => {
+    try { await api('/api/auth/logout', { method: 'POST' }); } catch (e) { /* ignore */ }
+    state.user = null; state.current = null; state.tickets = [];
+    showLogin();
+  });
+
+  $$('.nav-btn').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
+  $('#new-ticket-btn').addEventListener('click', newTicket);
+  $('#ask-form').addEventListener('submit', submitAsk);
+
+  const ta = $('#ask-input');
+  ta.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); submitAsk(e); }
+  });
+  ta.addEventListener('input', () => {
+    ta.style.height = 'auto';
+    ta.style.height = Math.min(160, ta.scrollHeight) + 'px';
+  });
+
+  $('#toggle-case-form').addEventListener('click', () => {
+    const f = $('#case-form');
+    f.hidden = !f.hidden;
+    if (!f.hidden) $('#c-scene').focus();
+  });
+  $('#case-close-btn').addEventListener('click', () => { $('#case-form').hidden = true; resetCaseForm(); $('#case-form-actions').hidden = false; });
+  $('#case-form').addEventListener('submit', onCaseSubmit);
+  $('#case-confirm-btn').addEventListener('click', onCaseConfirm);
+  $('#case-cancel-btn').addEventListener('click', () => {
+    $('#case-warn').hidden = true;
+    $('#case-form-actions').hidden = false;
+    state.pendingCase = null;
+  });
+}
+
+/* ---------- 初始化 ---------- */
+async function init() {
+  bind();
+  setAuthMode('login');
+  try {
+    state.meta = await api('/api/meta');
+    renderExamples();
+  } catch (e) { /* ignore */ }
+
+  const params = new URLSearchParams(location.search);
+  if (params.get('autologin') === '1') {
+    try {
+      await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ username: 'demo', password: 'demo1234' }) });
+    } catch (e) { /* ignore */ }
+  }
+
+  try {
+    const me = await api('/api/me');
+    enterApp(me.user);
+  } catch (e) {
+    showLogin();
+  }
+}
+
+function renderExamples() {
+  const ex = (state.meta && state.meta.examples) || [];
+  if (!ex.length) return;
+  const html = ex.map((e) =>
+    `<button type="button" class="example-chip" data-route="${esc(e.route)}">${esc(e.text)}</button>`).join('');
+  const chipsHtml = ex.map((e) =>
+    `<button type="button" class="composer-chip" data-route="${esc(e.route)}">${esc(e.text)}</button>`).join('');
+  $('#examples').innerHTML = html;
+  $('#composer-chips').innerHTML = chipsHtml;
+  $$('#examples .example-chip, #composer-chips .composer-chip').forEach((b) => {
+    b.addEventListener('click', () => {
+      const ta = $('#ask-input');
+      ta.value = b.textContent;
+      ta.focus();
+      ta.dispatchEvent(new Event('input'));
+    });
+  });
+}
+
+document.addEventListener('DOMContentLoaded', init);

@@ -7,7 +7,7 @@
 
 ```bash
 python examples/demo.py          # 离线跑（MockLLM，不需要 API Key）
-python tests/test_all.py         # 全套 272 个测试，全部离线
+python tests/test_all.py         # 全套 309 个测试，全部离线
 ```
 
 ---
@@ -192,7 +192,7 @@ python examples/demo_tools.py
 # 检索评估：消融表 + 路由收益
 python examples/eval_retrieval.py
 
-# 全部测试（272 个，全离线）
+# 全部测试（309 个，全离线）
 python tests/test_all.py
 ```
 
@@ -339,7 +339,7 @@ python examples/demo_real.py
 
 打开后点顶部的 **「Atlas 3D 模型」** 标签，可以看到按依赖层组织的 3D 星图（拖拽旋转、滚轮缩放、点函数看详情）。
 
-**当前分析结果（v0.8.0 快照 · 37 个 Python 文件 / 7,490 行 — v0.8.1 后为 7,614 行）**：
+**当前分析结果（v0.8.0 快照 · 37 个 Python 文件 / 7,490 行 — v0.9.0 后为 42 个 / 8,424 行）**：
 
 | 指标 | 值 |
 | --- | ---: |
@@ -407,6 +407,52 @@ test_password_never_stored_plaintext     明文密码不出现在任何字段
 test_login_unknown_user_same_message     两种失败的错误信息必须一致
 test_deactivate_invalidates_sessions     禁用后旧会话必须失效
 ```
+
+---
+
+## 多用户平台前端（v0.9.0）
+
+**★ 把「多用户层」变成一个能用的产品。** 零依赖 Web 服务（标准库 `http.server`）+ 原生 HTML/CSS/JS ——
+不装 Flask / FastAPI，clone 下来就能跑：
+
+```bash
+python webapp/server.py --demo               # 离线 RuleLLM + 演示账号 demo / demo1234
+python webapp/server.py --real --demo         # 真模型：通义千问（需 DASHSCOPE_API_KEY）
+# 打开 http://127.0.0.1:8123/   （?autologin=1 直接进 demo 账号；&view=cases 看案例库）
+```
+
+**三个页面：**
+
+| 页面 | 内容 |
+| --- | --- |
+| **登录 / 注册** | 用户名 + 密码 → HttpOnly cookie 会话；演示账号 `demo` / `demo1234` |
+| **工单工作台** | 左：我的工单（按用户隔离）· 中：提问 + **路由徽章 + 置信度 + 回答**（轻量 Markdown + 引用胶囊）· 右：链路解读（校验 / 5 步轨迹 / 引用 / 工具调用） |
+| **共享案例库** | 所有用户共用：案例卡片（场景 / 问题 / 解法 / 结果 · 作者 · 权重）；提交触发**四道闸**（首次提交弹「提交前确认」） |
+
+**API（JSON；除 `/api/meta` 外都要登录）：**
+
+| Method | Path | 做什么 |
+| --- | --- | --- |
+| POST | `/api/auth/register` · `/api/auth/login` · `/api/auth/logout` | 账户（PBKDF2 / HttpOnly cookie） |
+| GET | `/api/me` · `/api/tickets` · `/api/tickets/<id>` | 当前用户 / 我的工单 / 工单详情（越权 → 404） |
+| POST | `/api/ask` | 跑一轮 路由 → 专家 → 校验 → 记忆 → 返回 route / confidence / answer / citations / verified / trace |
+| GET · POST | `/api/cases` | 共享案例库：列表 / 提交（`should_warn` → 带 `confirmed` 再交一次） |
+| GET | `/api/stats` · `/api/meta` | 概览 / 路由表 + 示例工单 |
+
+**★ 隔离与安全（测试有断言）：**
+- 每个用户一个 `Memory` → 工单 / 会话历史 / 客户档案按 `user_id` 隔离；**B 直接取 A 的工单 → 404**
+- 共享：知识库 + `CaseStore`；案例带 `user_id` / author
+- 密码 PBKDF2（不回传、不落明文）；cookie `HttpOnly; SameSite=Lax`；静态文件路径穿越被拒
+- 未登录 `/api/me` → 401；退出后 cookie 失效
+
+**★ 离线也能看：** `webapp/rule_llm.py` 是关键词路由 + 资料摘录的 RuleLLM —— 没配 API Key 也能跑通全流程。
+**★ 真模型：** `--real` → `qwen-plus`（实测：troubleshoot 95% / verified / 1 引用；install 95% / 3 引用）。
+
+**★ 界面：** 深色玻璃拟态 · 渐变光晕 · 路由语义色（安装=蓝 / 使用=青 / 故障=玫 / 兜底=琥珀）· 置信度条 · 轨迹时间线。
+
+![多用户平台前端](docs/webui/home.png)
+
+<sub>登录页 → `docs/webui/login.png` · 案例库 → `docs/webui/cases.png`</sub>
 
 ---
 
@@ -594,11 +640,17 @@ names = register_mcp_tools(registry, client)
 │   ├── memory.py         # 两级记忆
 │   ├── eval.py           # 检索评估：Recall@k / MRR / 跨类污染率
 │   └── orchestrator.py   # 组装图 + 校验
+├── webapp/               # ★ v0.9.0 多用户平台前端（零依赖）
+│   ├── platform.py       # 平台层：账户 / 每用户 Memory / 工单 / 共享案例
+│   ├── server.py         # 标准库 ThreadingHTTPServer + JSON API + 静态
+│   ├── rule_llm.py       # 离线 RuleLLM（无 key 也能看前端）
+│   └── static/           # index.html · styles.css · app.js
 ├── tests/
 │   ├── run_all.py        # 55 个：图引擎 / 路由 / 检索 / 记忆 / 端到端 / JSON
 │   ├── test_tools_and_eval.py  # 56 个：工具层 / 工具循环 / 专家双模式 / 评估
 │   ├── test_retrieval.py # 36 个：BM25 / 向量 / RRF / rerank / 消融 / 规模
-│   └── test_all.py       # 一键跑全部（272）
+│   ├── test_web.py       # 37 个：Web 平台 API / 鉴权 / 隔离 / 案例库
+│   └── test_all.py       # 一键跑全部（309）
 └── examples/
     ├── demo.py           # 演示（离线 / --real）
     └── eval_retrieval.py # 出评估报告（消融表 + 路由收益）
@@ -608,7 +660,7 @@ names = register_mcp_tools(registry, client)
 
 ## 测试覆盖什么
 
-**272 个测试，全部离线**，重点在**编排与检索逻辑**而不是模型质量：
+**309 个测试，全部离线**，重点在**编排与检索逻辑**而不是模型质量：
 
 | 组 | 覆盖 |
 | --- | --- |
@@ -622,10 +674,11 @@ names = register_mcp_tools(registry, client)
 | **消融实验** | BM25 > 旧基线、弱向量拖累融合（断言诚实结论） |
 | 记忆 | 长期档案、会话隔离、上限截断 |
 | 端到端 | 节点顺序、引用抽取、校验失败场景、多轮历史、乱答不崩溃 |
+| **Web 平台** | 注册/登录/401/cookie、路由→回答→校验、**多用户隔离**（B 看不到 A）、案例四道闸、静态资源路径穿越 |
 
 ```bash
 python tests/test_all.py
-# 总计通过 272 / 272
+# 总计通过 309 / 309
 ```
 
 ---
@@ -658,9 +711,9 @@ python tests/test_all.py
 | **v0.7.0** | ★★ **成功案例入库四道闸**（结构校验/可追溯/自动降权/提交前警告） | ✅ |
 | **v0.8.0** | ★★ **多用户层**（账户 / PBKDF2 密码哈希 / 会话隔离 / 共享知识库） | ✅ |
 | **v0.8.1** | ★ **审阅修复**（2026-12-16）：多轮历史 `summary` 读取、MCP `timeout` 生效、`add_edge` 防重复、memory UTC 时间 + 上限；**268 → 272 个测试** | ✅ |
-| v0.9.0（部分完成） | 分析页已上线（htmlpreview 直链）；**GitHub Pages 需先开 Settings → Pages** | 🟡 |
+| **v0.9.0** | ★★ **多用户平台前端**（Web UI：登录 / 工单工作台 / 共享案例库；stdlib HTTP + 原生 JS，零依赖）+ 分析页上线（htmlpreview） | ✅ |
 
-**当前版本：v0.8.1 ｜ ★ 272 个离线测试 ｜ ★ 9 个演示脚本**
+**当前版本：v0.9.0 ｜ ★ 309 个离线测试 ｜ ★ 9 个演示脚本 ｜ ★ 多用户平台前端**
 
 **★ 9 个脚本各自测什么：**
 

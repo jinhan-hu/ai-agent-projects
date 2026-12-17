@@ -1,4 +1,4 @@
-"""MCP（Model Context Protocol）客户端 + 工具适配器。
+﻿"""MCP（Model Context Protocol）客户端 + 工具适配器。
 
 ★ 为什么要有这一层：
     README 的「扩展点」里写着「接 MCP 只改 ToolRegistry 的两个方法」——
@@ -181,7 +181,7 @@ class MCPClient:
             {
                 "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": {},
-                "clientInfo": {"name": "router-agent", "version": "0.8.1"},
+                "clientInfo": {"name": "router-agent", "version": "0.9.0"},
             },
         )
         self.server_info = res.get("serverInfo") or {}
@@ -274,3 +274,4 @@ def register_mcp_tools_silently(
     except Exception as exc:  # noqa: BLE001
         print(f"[mcp] 注册失败，跳过：{type(exc).__name__}: {exc}", file=sys.stderr)
         return []
+
